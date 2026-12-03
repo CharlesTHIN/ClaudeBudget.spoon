@@ -1,7 +1,8 @@
 -- Diagnostic « Vérifier l'installation » : rapport texte des prérequis et des comptes.
 -- Module pur : reçoit les constats rassemblés par init.lua, renvoie le texte affiché (et copiable).
 -- Contrôles : Hammerspoon et hs.ipc, Claude Code (présence, version), profils trouvés et leur connexion
--- (organisation, offre, expiration proche), comptes affichés (mode, dernier relevé, erreur), icônes, préférences.
+-- (organisation, offre, expiration proche), comptes affichés (mode, dernier relevé, erreur, surface où ouvrir la
+-- page Utilisation), icônes, préférences.
 local DG = {}
 
 local OK, KO, ATT = "✓", "✗", "!"
@@ -47,6 +48,7 @@ function DG.rapport(d)
     local s = c.erreur and KO or (c.releve and OK or ATT)
     l(s .. " " .. c.nom .. " — mode " .. c.mode .. ", dernier relevé : "
       .. (c.releve and os.date("%H:%M:%S", c.releve) or "aucun") .. (c.erreur and (" — échec : " .. c.erreur) or ""))
+    if c.ouverture then l("      page Utilisation : " .. c.ouverture) end
   end
 
   l("")

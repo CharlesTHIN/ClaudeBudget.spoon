@@ -20,7 +20,8 @@
 ---         (Entreprise : mois et jour ; Team : semaine en temps de travail et session de 5 h) ; relevés décalés ;
 ---         diagnostic « Vérifier l'installation » ; v2.0.1 : icône Claude facultative (préférence par compte) ;
 ---         v2.0.2 : pourcentages Team sans espace (« 63% »).
----   v2.1  prévue : ouverture de la page Utilisation là où tourne chaque compte (application, PWA, web…).
+---   v2.1  « Ouvrir Claude › Utilisation » là où tourne le compte : application de bureau, PWA ou onglet de
+---         navigateur, trouvés par l'organisation présente dans leur stockage claude.ai (voir surfaces.lua).
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -29,7 +30,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.0.2"
+obj.version = "2.1"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -58,12 +59,14 @@ obj.config = {
   policeChiffres   = { name = "Menlo", size = 9 },
   claude           = "$HOME/.local/bin/claude",   -- Claude Code (développé par le shell de connexion)
   iconeClaude      = "claude-etoile.png",         -- dans le dossier icones/ du Spoon
-  -- Organisations reconnues (motif cherché dans le nom renvoyé par Claude Code, en minuscules)
+  -- Organisations reconnues (motif cherché dans le nom renvoyé par Claude Code, en minuscules).
+  -- lienUtilisation (facultatif) : lien imposé pour « Ouvrir Claude › Utilisation », à la place de la recherche
+  -- automatique de la surface (application, PWA, onglet).
   organisations    = {
-    { motif = "pixid",  nom = "Pixid",  icone = "pixid-embleme-blanc.svg", lienUtilisation = "claude://claude.ai/settings/usage" },
-    { motif = "akvize", nom = "Akvize", icone = "akvize-a-blanc.svg",      lienUtilisation = "https://claude.ai/settings/usage" },
+    { motif = "pixid",  nom = "Pixid",  icone = "pixid-embleme-blanc.svg" },
+    { motif = "akvize", nom = "Akvize", icone = "akvize-a-blanc.svg" },
   },
-  lienUtilisationParDefaut = "https://claude.ai/settings/usage",
+  lienUtilisationParDefaut = "https://claude.ai/settings/usage",   -- aucune surface trouvée : navigateur par défaut
 }
 
 function obj:init()
@@ -86,6 +89,7 @@ function obj:start(config)
   }
   self.releve = charger("releve.lua")(CONF)
   self.detection = charger("comptes.lua")(CONF, self.releve)
+  self.surfaces = charger("surfaces.lua")(CONF)
   self.dessin = charger("dessin.lua")(CONF)
   self.menu = charger("menu.lua")
   self.preferences = charger("preferences.lua")
@@ -251,11 +255,30 @@ function obj:actualiser(c)
   end)
 end
 
+-- Surface où ouvrir la page Utilisation d'un compte (nil : aucune trouvée)
+function obj:_surface(c)
+  local ids = {}
+  for _, x in ipairs(self.comptes or {}) do ids[#ids + 1] = x.id end
+  local ok, inventaire = pcall(self.surfaces.inventaire, ids)
+  if not ok then print("ClaudeBudget : inventaire des surfaces impossible : " .. tostring(inventaire)); return nil end
+  return self.surfaces.choisir(inventaire, c.id)
+end
+
+--- ClaudeBudget:ouvrirUtilisation(compte)
+--- Method
+--- Ouvre la page Utilisation du compte : lien imposé s'il est configuré, sinon là où tourne le compte.
+function obj:ouvrirUtilisation(c)
+  if c.lienForce then return hs.urlevent.openURL(c.lienForce) end
+  local s = self:_surface(c)
+  print("ClaudeBudget : Utilisation " .. c.nom .. " → " .. self.surfaces.libelle(s))
+  self.surfaces.ouvrir(s, self.config.lienUtilisationParDefaut)
+end
+
 function obj:_menu(c)
   local mode = self.modes[c.nomMode]
   local actions = {
     actualiser = function() self:actualiser(c) end,
-    ouvrir = function() hs.urlevent.openURL(c.lienUtilisation) end,
+    ouvrir = function() self:ouvrirUtilisation(c) end,
     choisir = function(cle, valeur)
       return function()
         c.prefs[cle] = valeur
@@ -287,7 +310,8 @@ function obj:verifier()
       for _, c in ipairs(self.comptes or {}) do
         local s = hs.settings.get(c.cle)
         comptes[#comptes + 1] = { nom = c.nom, mode = self.modes[c.nomMode].LIBELLE, erreur = c.erreur,
-          releve = type(s) == "table" and s.ts or nil }
+          releve = type(s) == "table" and s.ts or nil,
+          ouverture = c.lienForce and ("lien imposé : " .. c.lienForce) or self.surfaces.libelle(self:_surface(c)) }
       end
       local texte = self.diagnostic.rapport({
         versionSpoon = obj.version, versionHammerspoon = hs.processInfo.version,

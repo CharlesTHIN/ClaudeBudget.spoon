@@ -15,6 +15,8 @@ Spoon Hammerspoon : suivi de la consommation Claude dans la barre des menus.
 - Relevé via Claude Code (`get_usage`, sans appel au modèle), toutes les 60 s par compte, décalés entre comptes.
 - Journée de travail 8 h 30 → 19 h, lundi au vendredi, jours fériés français exclus.
 - Définitions des repères et des couleurs : en tête de `modes/entreprise.lua` et de `modes/team.lua`.
+- Menu › Ouvrir Claude › Utilisation : là où tourne le compte (application de bureau, PWA ou onglet de navigateur,
+  trouvés par l'organisation présente dans leur stockage claude.ai), sinon navigateur par défaut.
 - Menu › Vérifier l'installation : Hammerspoon, Claude Code, profils et leur connexion, icônes (rapport copiable).
 
 Un nouveau compte : `CLAUDE_CONFIG_DIR=~/.claude-<nom> claude`, puis `/login`, puis recharger le Spoon.
@@ -42,6 +44,7 @@ spoon.ClaudeBudget:start()
 | `modes/team.lua` | Team : relevé → état mémorisé → fenêtres et lignes de menu (pur) |
 | `releve.lua` | Appels à Claude Code (`get_usage`, commandes ponctuelles) |
 | `preferences.lua` | Préférences d'affichage par compte (`~/.config/claude-budget/preferences.json`) |
+| `surfaces.lua` | Surfaces claude.ai (application, PWA, onglet) et choix de celle à ouvrir |
 | `diagnostic.lua` | Rapport « Vérifier l'installation » (pur) |
 | `icones.lua` | Silhouettes blanches des icônes du dossier `icones/` |
 | `dessin.lua` | Rendu de l'élément de la barre des menus |

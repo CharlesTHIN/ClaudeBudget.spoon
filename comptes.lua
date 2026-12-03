@@ -61,7 +61,7 @@ return function(CONF, releve)
             vus[j.orgId] = p.dossier
             local r = K.reglages(p.organisation)
             comptes[#comptes + 1] = { id = j.orgId, organisation = p.organisation, nom = r.nom, icone = r.icone,
-              lienUtilisation = r.lienUtilisation or CONF.lienUtilisationParDefaut, dossier = p.dossier,
+              lienForce = r.lienUtilisation, dossier = p.dossier,
               dossierConfig = p.dossierConfig, typeAbonnement = p.typeAbonnement, profil = p }
           end
         elseif j and j.loggedIn == false then
