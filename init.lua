@@ -21,7 +21,8 @@
 ---         diagnostic « Vérifier l'installation » ; v2.0.1 : icône Claude facultative (préférence par compte) ;
 ---         v2.0.2 : pourcentages Team sans espace (« 63% »).
 ---   v2.1  « Ouvrir Claude › Utilisation » là où tourne le compte : application de bureau, PWA ou onglet de
----         navigateur, trouvés par l'organisation présente dans leur stockage claude.ai (voir surfaces.lua).
+---         navigateur, trouvés par l'organisation présente dans leur stockage claude.ai (voir surfaces.lua) ;
+---         v2.1.1 : « Claude » en tête du menu de chaque élément (l'icône Claude étant facultative).
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -30,7 +31,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.1"
+obj.version = "2.1.1"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -288,7 +289,8 @@ function obj:_menu(c)
     end,
     verifier = function() self:verifier() end,
   }
-  local lignes = { { c.organisation .. " · " .. mode.LIBELLE } }
+  -- Première ligne : « Claude » d'abord, pour que l'élément reste identifiable sans l'icône Claude
+  local lignes = { { "Claude · " .. c.organisation .. " · " .. mode.LIBELLE } }
   for _, l in ipairs(mode.lignesMenu(self:_etat(c))) do lignes[#lignes + 1] = l end
   return self.menu.construire(lignes, actions, c.prefs, c.erreur, mode.NOMS)
 end
