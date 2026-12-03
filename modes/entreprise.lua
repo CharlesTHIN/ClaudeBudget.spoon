@@ -22,6 +22,9 @@
 return function(CONF, calendrier, fenetres, format)
   local E = {}
 
+  E.LIBELLE = "Entreprise"
+  E.NOMS = { fenetreLongue = "mois", fenetreCourte = "jour", valeurs = "montants" }
+
   local function montant(x)  -- { amount_minor, exponent } → dollars
     return x and x.amount_minor and x.amount_minor / 10 ^ (x.exponent or 2)
   end
@@ -39,7 +42,9 @@ return function(CONF, calendrier, fenetres, format)
   end
 
   -- Mise à jour de l'état mémorisé : base du matin (dernier relevé de la veille), remise à zéro mensuelle
-  function E.memoriser(s, used, limite, ts)
+  -- v : valeurs extraites ({ used, limite }) ; ts : heure du relevé
+  function E.memoriser(s, v, ts)
+    local used, limite = v.used, v.limite
     local mois, jour = os.date("!%Y-%m", ts), os.date("%Y-%m-%d", ts)
     if not s or not s.mois then
       s = { mois = mois, jour = jour, debutJour = used, approx = true }   -- premier relevé : base approximative
@@ -72,11 +77,12 @@ return function(CONF, calendrier, fenetres, format)
              perime = (t - s.ts) > 3 * intervalleReleve }
   end
 
-  -- Fenêtres { longue, courte } : texte, remplissage, repere, seuilRouge, margeAbsolue, couleur
+  -- Fenêtres { fenetreLongue, fenetreCourte } : texte, remplissage, repere, seuilRouge, margeAbsolue, couleur
   -- Repère et couleur sont calculés une seule fois ici, à partir des mêmes valeurs.
   function E.fenetres(e)
     if not e then
-      return { { texte = "…", remplissage = 0, couleur = "gris" }, { texte = "…", remplissage = 0, couleur = "gris" } }
+      return { fenetreLongue = { texte = "…", remplissage = 0, couleur = "gris" },
+               fenetreCourte = { texte = "…", remplissage = 0, couleur = "gris" } }
     end
     local s, c = e.s, e.c
     local total = math.max(c.total, 1)
@@ -97,7 +103,7 @@ return function(CONF, calendrier, fenetres, format)
       courte = { texte = "repos", remplissage = 0, couleur = "gris" }
     end
     if e.perime then longue.couleur, courte.couleur = "gris", "gris" end
-    return { longue, courte }
+    return { fenetreLongue = longue, fenetreCourte = courte }
   end
 
   -- Lignes d'information du menu : { texte, couleur éventuelle } ; couleurs reprises des fenêtres (une seule source)
@@ -110,11 +116,12 @@ return function(CONF, calendrier, fenetres, format)
     local s, c = e.s, e.c
     local F = E.fenetres(e)
     local function etat(f) return f.couleur ~= "gris" and f.couleur or nil end
-    L[#L + 1] = { "Ce mois-ci : " .. fr(s.used, 2) .. " $ sur " .. fr(s.limite, 2) .. " $ (" .. fr(100 * s.used / s.limite, 1) .. " %)", etat(F[1]) }
+    L[#L + 1] = { "Ce mois-ci : " .. fr(s.used, 2) .. " $ sur " .. fr(s.limite, 2) .. " $ (" .. fr(100 * s.used / s.limite, 1) .. " %)", etat(F.fenetreLongue) }
     if e.pour then
       L[#L + 1] = { "Plafond " .. e.pour .. " : " .. fr(e.plafond, 2) .. " $" .. (s.approx and c.ouvre and " (base approximative)" or "") }
       if c.ouvre then
-        L[#L + 1] = { "Depuis ce matin : " .. fr(F[2].conso, 2) .. " $ sur " .. fr(F[2].budget, 2) .. " $", etat(F[2]) }
+        local C = F.fenetreCourte
+        L[#L + 1] = { "Depuis ce matin : " .. fr(C.conso, 2) .. " $ sur " .. fr(C.budget, 2) .. " $", etat(C) }
       end
       L[#L + 1] = { "Jours ouvrés restants" .. (c.ouvre and " (aujourd'hui compris)" or "") .. " : " .. e.nRestants }
     else

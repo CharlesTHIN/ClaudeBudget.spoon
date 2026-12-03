@@ -2,12 +2,22 @@
 
 Spoon Hammerspoon : suivi de la consommation Claude dans la barre des menus.
 
-- **v1.2.x** : compte Entreprise (budget mensuel en dollars). Jauge longue = mois, jauge courte = jour
-  (plafond du jour en équirépartition du disponible sur les jours ouvrés restants). Barres ou cercles,
-  concentriques (éventuellement inversés) ou non, montants affichés ou non.
-- Relevé via Claude Code (`get_usage`, sans appel au modèle), toutes les 60 s par défaut.
+- **v2** : un élément de barre des menus par compte Claude. Les profils Claude Code `~/.claude` et
+  `~/.claude-*` sont détectés et identifiés par leur organisation (le nom du dossier est sans importance) ;
+  préférences propres à chaque compte.
+- Mode déduit de l'offre du compte :
+  - **Entreprise** (budget mensuel en dollars) : jauge longue = mois, jauge courte = jour (plafond du jour
+    en équirépartition du disponible sur les jours ouvrés restants) ;
+  - **Team** (limites de débit en pourcentage) : jauge longue = semaine glissante (repère en temps de travail),
+    jauge courte = session de 5 h (repère en temps écoulé), sans plafond.
+- Barres ou cercles, concentriques (éventuellement inversés) ou non, valeurs affichées ou non.
+- Relevé via Claude Code (`get_usage`, sans appel au modèle), toutes les 60 s par compte, décalés entre comptes.
 - Journée de travail 8 h 30 → 19 h, lundi au vendredi, jours fériés français exclus.
-- Définitions du plafond du jour et du rythme du mois : en tête de `modes/entreprise.lua`.
+- Définitions des repères et des couleurs : en tête de `modes/entreprise.lua` et de `modes/team.lua`.
+- Menu › Vérifier l'installation : Hammerspoon, Claude Code, profils et leur connexion, icônes (rapport copiable).
+
+Un nouveau compte : `CLAUDE_CONFIG_DIR=~/.claude-<nom> claude`, puis `/login`, puis recharger le Spoon.
+Organisations reconnues (nom, icône, lien vers la page Utilisation) : `config.organisations` dans `init.lua`.
 
 ## Installation
 
@@ -22,13 +32,16 @@ spoon.ClaudeBudget:start()
 
 | Fichier | Rôle |
 |---|---|
-| `init.lua` | Orchestration : démarrage, arrêt, minuteurs, configuration |
+| `init.lua` | Orchestration : comptes, éléments de barre des menus, minuteurs, configuration |
+| `comptes.lua` | Détection des profils Claude Code et de leur organisation (`claude auth status`) |
 | `calendrier.lua` | Jours ouvrés, fériés, absences, fraction de journée écoulée (pur) |
 | `fenetres.lua` | Règle de couleur commune à toutes les fenêtres (pur) |
-| `format.lua` | Mise en forme des nombres (pur) |
-| `modes/entreprise.lua` | Relevé → état mémorisé → fenêtres et lignes de menu (pur) |
-| `releve.lua` | Appel à Claude Code (`get_usage`) |
-| `preferences.lua` | Préférences d'affichage (`~/.config/claude-budget/preferences.json`) |
+| `format.lua` | Mise en forme des nombres, dates ISO 8601 (pur) |
+| `modes/entreprise.lua` | Entreprise : relevé → état mémorisé → fenêtres et lignes de menu (pur) |
+| `modes/team.lua` | Team : relevé → état mémorisé → fenêtres et lignes de menu (pur) |
+| `releve.lua` | Appels à Claude Code (`get_usage`, commandes ponctuelles) |
+| `preferences.lua` | Préférences d'affichage par compte (`~/.config/claude-budget/preferences.json`) |
+| `diagnostic.lua` | Rapport « Vérifier l'installation » (pur) |
 | `icones.lua` | Silhouettes blanches des icônes du dossier `icones/` |
 | `dessin.lua` | Rendu de l'élément de la barre des menus |
 | `menu.lua` | Menu déroulant et sous-menu Préférences |

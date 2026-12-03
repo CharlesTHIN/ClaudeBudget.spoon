@@ -5,13 +5,39 @@
 -- get_usage est marquée expérimentale par Anthropic (forme de réponse susceptible de changer) ; Claude Code ≥ 2.1.261.
 -- Lancement par zsh -l pour hériter de l'environnement de connexion (Netskope) ; compte choisi par CLAUDE_CONFIG_DIR.
 -- Coût mesuré : ≈ 0,7 s de calcul et ≈ 270 Mo de mémoire pendant moins d'une seconde par relevé.
+-- Profil par défaut (~/.claude) : lancé sans CLAUDE_CONFIG_DIR, car le fixer changerait l'entrée du trousseau
+-- où Claude Code range sa connexion.
 return function(CONF)
   local R = {}
 
   local REQUETES = '{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}\n'
     .. '{"type":"control_request","request_id":"2","request":{"subtype":"get_usage","skip_behaviors":true}}\n'
-  local COMMANDE = 'exec "$HOME/.local/bin/claude" -p --setting-sources "" --no-session-persistence '
+  local OPTIONS = '-p --setting-sources "" --no-session-persistence '
     .. '--input-format stream-json --output-format stream-json --verbose'
+
+  local function commande(dossierConfig, arguments)
+    return (dossierConfig and ('CLAUDE_CONFIG_DIR=' .. string.format("%q", dossierConfig) .. ' ') or '')
+      .. 'exec "' .. CONF.claude .. '" ' .. arguments
+  end
+
+  -- Commande Claude Code ponctuelle (auth status, --version) : rappel(code de sortie ou nil, sortie standard)
+  function R.executer(dossierConfig, arguments, rappel)
+    local fini, delai, tache = false, nil, nil
+    local function conclure(code, sortie)
+      if fini then return end
+      fini = true
+      if delai then delai:stop() end
+      if tache and tache:isRunning() then tache:terminate() end
+      rappel(code, sortie or "")
+    end
+    tache = hs.task.new("/bin/zsh", function(code, out) conclure(code, out) end, { "-lc", commande(dossierConfig, arguments) })
+    if not tache or not tache:start() then
+      conclure(nil, "")
+      return nil
+    end
+    delai = hs.timer.doAfter(CONF.delaiReleve, function() conclure(nil, "") end)
+    return tache
+  end
 
   -- rappel(reponse, erreur) : reponse = { rateLimits, typeAbonnement } ou nil, erreur = texte ou nil
   -- dossierConfig : dossier de profil Claude Code (CLAUDE_CONFIG_DIR), nil = profil par défaut
@@ -25,7 +51,6 @@ return function(CONF)
       if tache and tache:isRunning() then tache:terminate() end
       rappel(reponse, erreur)
     end
-    local commande = (dossierConfig and ('CLAUDE_CONFIG_DIR=' .. string.format("%q", dossierConfig) .. ' ') or '') .. COMMANDE
     tache = hs.task.new("/bin/zsh",
       function(code, _, err)
         conclure(nil, "Claude Code s'est arrêté sans réponse (code " .. tostring(code) .. ")"
@@ -51,7 +76,7 @@ return function(CONF)
         end
         return true
       end,
-      { "-lc", commande })
+      { "-lc", commande(dossierConfig, OPTIONS) })
     if not tache or not tache:start() then
       fini = true
       rappel(nil, "impossible de lancer Claude Code")

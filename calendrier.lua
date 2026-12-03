@@ -5,6 +5,8 @@
 -- lundi de Pentecôte calculés depuis Pâques ; Pentecôte réglable) et les absences déclarées (CONF.absences).
 -- Fraction du jour : part écoulée de la journée de travail (CONF.heureDebut → CONF.heureFin, 8 h 30 → 19 h),
 -- 0 avant, 1 après. Rien n'étant consommé hors de ces heures, c'est la base des repères « attendus ».
+-- Temps de travail entre deux instants (C.travail) : somme des heures de travail des jours ouvrés comprises
+-- entre les deux, pour les fenêtres glissantes du mode Team (semaine de 7 jours).
 return function(CONF)
   local C = {}
   local JOURS = { "dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam." }
@@ -38,18 +40,45 @@ return function(CONF)
     return f
   end
 
+  local cacheFeries, absences = {}, {}
+  for _, a in ipairs(CONF.absences) do absences[a] = true end
+
+  -- Jour ouvré : lundi au vendredi, ni férié ni absence (date normalisée : le 32/12 est le 1/1 suivant)
+  function C.estOuvre(y, m, d)
+    local dj = os.date("*t", midi(y, m, d))
+    if dj.wday < 2 or dj.wday > 6 then return false end
+    cacheFeries[dj.year] = cacheFeries[dj.year] or feriesAnnee(dj.year)
+    if cacheFeries[dj.year][string.format("%02d-%02d", dj.month, dj.day)] then return false end
+    return not absences[string.format("%04d-%02d-%02d", dj.year, dj.month, dj.day)]
+  end
+
   local function joursOuvres(y, m)
-    local feries, absences, l = feriesAnnee(y), {}, {}
-    for _, a in ipairs(CONF.absences) do absences[a] = true end
+    local l = {}
     for d = 1, 31 do
       local dj = os.date("*t", midi(y, m, d))
-      if dj.month == m and dj.day == d and dj.wday >= 2 and dj.wday <= 6
-         and not feries[string.format("%02d-%02d", m, d)]
-         and not absences[string.format("%04d-%02d-%02d", y, m, d)] then
-        l[#l + 1] = d
-      end
+      if dj.month == m and C.estOuvre(y, m, d) then l[#l + 1] = d end
     end
     return l
+  end
+
+  -- Durée d'une journée de travail, en secondes
+  function C.dureeJour() return (CONF.heureFin - CONF.heureDebut) * 3600 end
+
+  -- Temps de travail (secondes) entre les instants a et b : heures de travail des jours ouvrés, au prorata aux bornes
+  function C.travail(a, b)
+    if b <= a then return 0 end
+    local n, total, i = os.date("*t", a), 0, 0
+    while true do
+      local j = os.date("*t", midi(n.year, n.month, n.day + i))
+      local deb = aHeure(j.year, j.month, j.day, CONF.heureDebut)
+      if deb >= b then break end
+      if C.estOuvre(j.year, j.month, j.day) then
+        local fin = aHeure(j.year, j.month, j.day, CONF.heureFin)
+        total = total + math.max(0, math.min(fin, b) - math.max(deb, a))
+      end
+      i = i + 1
+    end
+    return total
   end
 
   -- Position dans le mois à l'instant t : total, écoulés, fraction du jour, jours ouvrés suivants
@@ -70,6 +99,12 @@ return function(CONF)
       end
     end
     return c
+  end
+
+  -- « dim. 6/12 à 15:00 »
+  function C.jourHeure(t)
+    local j = os.date("*t", t)
+    return JOURS[j.wday] .. " " .. j.day .. "/" .. j.month .. " à " .. os.date("%H:%M", t)
   end
 
   function C.nomJour(c, d)

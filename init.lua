@@ -1,6 +1,6 @@
 --- === ClaudeBudget ===
 ---
---- Suivi de la consommation Claude dans la barre des menus (v1.2.x : compte Entreprise Pixid).
+--- Suivi de la consommation Claude dans la barre des menus, un élément par compte (organisation).
 --- Relevé via Claude Code (requête de contrôle get_usage, sans appel au modèle).
 ---
 --- Utilisation dans ~/.hammerspoon/init.lua (chargement protégé, voir init.lua) :
@@ -15,17 +15,20 @@
 ---   v1.2  format Spoon, dépôt dédié (CharlesTHIN/ClaudeBudget.spoon) déclaré comme externe dans chezmoi,
 ---         code découpé par thème (voir README.md) ; v1.2.1 : journée 8 h 30 → 19 h, règle de couleur unique ;
 ---         v1.2.3 : option « cercles inversés » (fenêtre courte à l'extérieur).
----   v2    prévue : plusieurs comptes (profils ~/.claude*, identifiés par leur organisation), mode Team
----         (session de 5 h, semaine en temps de travail), un élément de barre des menus par compte, diagnostic.
+---   v2    plusieurs comptes : profils ~/.claude et ~/.claude-* détectés et identifiés par leur organisation,
+---         un élément de barre des menus par compte, préférences propres à chaque compte ; mode déduit de l'offre
+---         (Entreprise : mois et jour ; Team : semaine en temps de travail et session de 5 h) ; relevés décalés ;
+---         diagnostic « Vérifier l'installation ».
+---   v2.1  prévue : ouverture de la page Utilisation là où tourne chaque compte (application, PWA, web…).
 ---
---- Fréquences : relevé toutes les 60 s (≈ 0,7 s de calcul par relevé, soit ≈ 1 % d'un cœur),
---- redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
+--- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
+--- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
 
 local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "1.2.3"
+obj.version = "2.0"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -33,27 +36,33 @@ obj.license = "Usage personnel"
 local DOSSIER = hs.spoons.scriptPath()
 local function charger(nom) return dofile(DOSSIER .. nom) end
 
-local CLE = "claudeBudget.releve"   -- hs.settings : état mémorisé du compte (mois, base du matin, dernier relevé)
+local CLE = "claudeBudget.releve"   -- hs.settings : préfixe de l'état mémorisé de chaque compte (CLE.<organisation>)
 
 --- ClaudeBudget.config
 --- Variable
 --- Réglages par défaut ; chaque clé peut être remplacée par l'argument de :start().
 obj.config = {
-  budgetParDefaut  = 200,     -- dollars, utilisé tant que Claude Code n'a pas renvoyé la limite
+  budgetParDefaut  = 200,     -- dollars (Entreprise), utilisé tant que Claude Code n'a pas renvoyé la limite
   heureDebut       = 8.5,     -- journée de travail (heures décimales : 8.5 = 8 h 30)
   heureFin         = 19,
   feries           = true,    -- exclure les jours fériés français
   lundiPentecote   = true,    -- true = chômé, false = travaillé (journée de solidarité)
   absences         = {},      -- congés, RTT… ex. { "2026-12-24", "2026-12-31" }
-  intervalleReleve = 60,      -- secondes entre deux relevés via Claude Code
+  intervalleReleve = 60,      -- secondes entre deux relevés d'un même compte
   delaiReleve      = 30,      -- secondes avant d'abandonner un relevé
   rafraichissement = 30,      -- secondes entre deux mises à jour de l'affichage
   margeVert        = 0.03,    -- vert jusqu'à +3 % au-dessus du rythme attendu
-  seuilRougePct    = 0.20,    -- fenêtre longue : rouge au-delà de +20 % du repère ou d'une part normale (le plus grand)
+  seuilRougePct    = 0.20,    -- rouge au-delà de +20 % du repère ou d'une part normale (le plus grand)
   largeurJauge     = 34,      -- points
   policeChiffres   = { name = "Menlo", size = 9 },
-  icones           = { "claude-etoile.png", "pixid-embleme-blanc.svg" },   -- dans le dossier icones/ du Spoon
-  lienUtilisation  = "claude://claude.ai/settings/usage",
+  claude           = "$HOME/.local/bin/claude",   -- Claude Code (développé par le shell de connexion)
+  iconeClaude      = "claude-etoile.png",         -- dans le dossier icones/ du Spoon
+  -- Organisations reconnues (motif cherché dans le nom renvoyé par Claude Code, en minuscules)
+  organisations    = {
+    { motif = "pixid",  nom = "Pixid",  icone = "pixid-embleme-blanc.svg", lienUtilisation = "claude://claude.ai/settings/usage" },
+    { motif = "akvize", nom = "Akvize", icone = "akvize-a-blanc.svg",      lienUtilisation = "https://claude.ai/settings/usage" },
+  },
+  lienUtilisationParDefaut = "https://claude.ai/settings/usage",
 }
 
 function obj:init()
@@ -62,96 +71,234 @@ end
 
 --- ClaudeBudget:start([config])
 --- Method
---- Crée l'élément de la barre des menus et lance les relevés périodiques.
+--- Recherche les comptes, puis crée un élément de barre des menus par compte et lance les relevés.
 function obj:start(config)
-  if self.barre then self:stop() end
+  if self.comptes or self.barreAttente then self:stop() end
   for k, v in pairs(config or {}) do self.config[k] = v end
   local CONF = self.config
-  local format = charger("format.lua")
-  local calendrier = charger("calendrier.lua")(CONF)
+  self.format = charger("format.lua")
+  self.calendrier = charger("calendrier.lua")(CONF)
   local fenetres = charger("fenetres.lua")(CONF)
-  self.mode = charger("modes/entreprise.lua")(CONF, calendrier, fenetres, format)
+  self.modes = {
+    entreprise = charger("modes/entreprise.lua")(CONF, self.calendrier, fenetres, self.format),
+    team       = charger("modes/team.lua")(CONF, self.calendrier, fenetres, self.format),
+  }
   self.releve = charger("releve.lua")(CONF)
+  self.detection = charger("comptes.lua")(CONF, self.releve)
   self.dessin = charger("dessin.lua")(CONF)
   self.menu = charger("menu.lua")
   self.preferences = charger("preferences.lua")
-  self.prefs = self.preferences.charger()
-  local illisibles
-  self.icones, illisibles = charger("icones.lua").charger(DOSSIER .. "icones/", CONF.icones)
-  if #illisibles > 0 then print("ClaudeBudget : icônes illisibles : " .. table.concat(illisibles, ", ")) end
+  self.diagnostic = charger("diagnostic.lua")
+  self.chargeurIcones = charger("icones.lua")
+  self.cacheIcones, self.illisibles = {}, {}
+  self.comptes = {}
 
-  self.barre = hs.menubar.new()
-  self.barre:setMenu(function() return self:_menu() end)
-  self:maj()
+  -- Élément provisoire pendant la recherche des comptes (remplacé ensuite, ou gardé si aucun compte)
+  self.barreAttente = hs.menubar.new()
+  self.barreAttente:setTitle("Claude …")
+  self.texteAttente = "Recherche des comptes Claude Code…"
+  self.barreAttente:setMenu(function() return self.menu.sansCompte(self.texteAttente, function() self:verifier() end) end)
+
+  local generation = self.generation
+  self.detection.detecter(function(comptes, profils)
+    if generation ~= self.generation then return end   -- arrêté ou relancé entre-temps
+    self:_demarrerComptes(comptes, profils)
+  end)
   self.timer = hs.timer.doEvery(CONF.rafraichissement, function() self:maj() end)
-  self.timerReleve = hs.timer.doEvery(CONF.intervalleReleve, function() self:actualiser() end)
-  self:actualiser()
   return self
 end
 
 --- ClaudeBudget:stop()
 --- Method
---- Supprime l'élément de la barre des menus et arrête minuteurs et relevé en cours.
+--- Supprime les éléments de la barre des menus et arrête minuteurs et relevés en cours.
 function obj:stop()
-  for _, k in ipairs({ "timer", "timerReleve" }) do
-    if self[k] then self[k]:stop(); self[k] = nil end
+  self.generation = (self.generation or 0) + 1
+  if self.timer then self.timer:stop(); self.timer = nil end
+  for _, c in ipairs(self.comptes or {}) do
+    for _, k in ipairs({ "timerDepart", "timerReleve" }) do
+      if c[k] then c[k]:stop(); c[k] = nil end
+    end
+    if c.tache and c.tache:isRunning() then c.tache:terminate() end
+    if c.barre then c.barre:delete(); c.barre = nil end
   end
-  if self.tache and self.tache:isRunning() then self.tache:terminate() end
-  if self.barre then self.barre:delete(); self.barre = nil end
+  self.comptes = nil
+  if self.barreAttente then self.barreAttente:delete(); self.barreAttente = nil end
   return self
 end
 
-function obj:_etat()
-  return self.mode.etat(hs.settings.get(CLE), os.time(), self.config.intervalleReleve)
+-- Silhouettes des icônes (mises en cache : la conversion est coûteuse)
+function obj:_icones(noms)
+  local l = {}
+  for _, nom in ipairs(noms) do
+    if self.cacheIcones[nom] == nil then
+      local images, illisibles = self.chargeurIcones.charger(DOSSIER .. "icones/", { nom })
+      self.cacheIcones[nom] = images[1] or false
+      for _, x in ipairs(illisibles) do self.illisibles[#self.illisibles + 1] = x end
+    end
+    if self.cacheIcones[nom] then l[#l + 1] = self.cacheIcones[nom] end
+  end
+  return l
 end
 
---- ClaudeBudget:maj()
---- Method
---- Redessine l'élément de la barre des menus.
-function obj:maj()
-  if not self.barre then return end
-  local ok, img = pcall(self.dessin.image, self.mode.fenetres(self:_etat()), self.prefs, self.icones)
-  if ok and img then
-    self.barre:setIcon(img, false)
-    self.barre:setTitle("")
-  else
-    self.barre:setTitle("Claude ? $")
-    print("ClaudeBudget : dessin impossible : " .. tostring(img))
+-- Mode d'un compte : Entreprise (budget en dollars) ou Team (limites de 5 h et de 7 jours, aussi Pro et Max)
+function obj:_choisirMode(typeAbonnement, rl)
+  if typeAbonnement == "enterprise" then return "entreprise" end
+  if typeAbonnement == nil and rl and rl.spend and rl.spend.limit then return "entreprise" end
+  return "team"
+end
+
+-- v1.x : état unique sous la clé CLE, celui du compte Entreprise ; repris par le premier compte Entreprise
+function obj:_migrer(c)
+  local ancien = hs.settings.get(CLE)
+  if type(ancien) == "table" and c.nomMode == "entreprise" and not hs.settings.get(c.cle) then
+    ancien.mode = "entreprise"
+    hs.settings.set(c.cle, ancien)
+    hs.settings.clear(CLE)
   end
 end
 
---- ClaudeBudget:actualiser()
+function obj:_demarrerComptes(comptes, profils)
+  local CONF = self.config
+  self.profils = profils
+  if #comptes == 0 then
+    self.barreAttente:setTitle("Claude ?")
+    self.texteAttente = "Aucun compte Claude Code connecté trouvé"
+    print("ClaudeBudget : aucun compte Claude Code connecté (menu › Vérifier l'installation)")
+    return
+  end
+  self.barreAttente:delete(); self.barreAttente = nil
+  self.comptes = comptes
+  local n = #comptes
+  -- macOS place chaque nouvel élément à gauche des précédents : création à rebours, premier compte à gauche
+  for i = n, 1, -1 do
+    local c = comptes[i]
+    c.cle = CLE .. "." .. c.id
+    c.nomMode = self:_choisirMode(c.typeAbonnement, nil)
+    self:_migrer(c)
+    c.prefs = self.preferences.charger(c.id)
+    c.icones = self:_icones({ CONF.iconeClaude, c.icone })
+    c.barre = hs.menubar.new()
+    c.barre:setMenu(function() return self:_menu(c) end)
+    self:maj(c)
+  end
+  -- Relevés décalés : un compte toutes les intervalleReleve ÷ n secondes, à tour de rôle
+  for i, c in ipairs(comptes) do
+    c.timerDepart = hs.timer.doAfter((i - 1) * CONF.intervalleReleve / n, function()
+      c.timerDepart = nil
+      self:actualiser(c)
+      c.timerReleve = hs.timer.doEvery(CONF.intervalleReleve, function() self:actualiser(c) end)
+    end)
+  end
+end
+
+function obj:_etat(c)
+  local s = hs.settings.get(c.cle)
+  if type(s) ~= "table" or (s.mode and s.mode ~= c.nomMode) then s = nil end
+  return self.modes[c.nomMode].etat(s, os.time(), self.config.intervalleReleve)
+end
+
+--- ClaudeBudget:maj([compte])
 --- Method
---- Lance un relevé immédiat (ignoré si un relevé est déjà en cours).
-function obj:actualiser()
-  if self.tache and self.tache:isRunning() then return end
-  self.tache = self.releve.lancer(nil, function(reponse, erreur)
+--- Redessine l'élément d'un compte, ou de tous les comptes.
+function obj:maj(c)
+  if not c then
+    for _, x in ipairs(self.comptes or {}) do self:maj(x) end
+    return
+  end
+  if not c.barre then return end
+  local ok, img = pcall(self.dessin.image, self.modes[c.nomMode].fenetres(self:_etat(c)), c.prefs, c.icones)
+  if ok and img then
+    c.barre:setIcon(img, false)
+    c.barre:setTitle("")
+  else
+    c.barre:setTitle(c.nom .. " ?")
+    print("ClaudeBudget : dessin impossible (" .. c.nom .. ") : " .. tostring(img))
+  end
+end
+
+--- ClaudeBudget:actualiser([compte])
+--- Method
+--- Lance un relevé immédiat d'un compte, ou de tous (ignoré pour un compte dont un relevé est en cours).
+function obj:actualiser(c)
+  if not c then
+    for _, x in ipairs(self.comptes or {}) do self:actualiser(x) end
+    return
+  end
+  if c.tache and c.tache:isRunning() then return end
+  c.tache = self.releve.lancer(c.dossierConfig, function(reponse, erreur)
     if reponse then
-      local v = self.mode.extraire(reponse.rateLimits)
+      c.nomMode = self:_choisirMode(reponse.typeAbonnement or c.typeAbonnement, reponse.rateLimits)
+      local mode = self.modes[c.nomMode]
+      local v = mode.extraire(reponse.rateLimits)
       if v then
-        hs.settings.set(CLE, self.mode.memoriser(hs.settings.get(CLE), v.used, v.limite, os.time()))
+        local s = hs.settings.get(c.cle)
+        if type(s) ~= "table" or (s.mode and s.mode ~= c.nomMode) then s = nil end
+        s = mode.memoriser(s, v, os.time())
+        s.mode = c.nomMode
+        hs.settings.set(c.cle, s)
+        c.dernierReleve = s.ts
       else
-        erreur = "réponse de Claude Code sans montant de consommation"
+        erreur = "réponse de Claude Code sans valeur de consommation"
       end
     end
-    self.erreur = erreur
-    self:maj()
+    c.erreur = erreur
+    self:maj(c)
   end)
 end
 
-function obj:_menu()
+function obj:_menu(c)
+  local mode = self.modes[c.nomMode]
   local actions = {
-    actualiser = function() self:actualiser() end,
-    ouvrir = function() hs.urlevent.openURL(self.config.lienUtilisation) end,
+    actualiser = function() self:actualiser(c) end,
+    ouvrir = function() hs.urlevent.openURL(c.lienUtilisation) end,
     choisir = function(cle, valeur)
       return function()
-        self.prefs[cle] = valeur
-        self.preferences.enregistrer(self.prefs)
-        self:maj()
+        c.prefs[cle] = valeur
+        self.preferences.enregistrer(c.id, c.prefs, c.organisation)
+        self:maj(c)
       end
     end,
+    verifier = function() self:verifier() end,
   }
-  return self.menu.construire(self.mode.lignesMenu(self:_etat()), actions, self.prefs, self.erreur)
+  local lignes = { { c.organisation .. " · " .. mode.LIBELLE } }
+  for _, l in ipairs(mode.lignesMenu(self:_etat(c))) do lignes[#lignes + 1] = l end
+  return self.menu.construire(lignes, actions, c.prefs, c.erreur, mode.NOMS)
+end
+
+--- ClaudeBudget:verifier()
+--- Method
+--- Diagnostic de l'installation : nouvelle recherche des profils, version de Claude Code, rapport copiable.
+function obj:verifier()
+  local CONF = self.config
+  local HOME = os.getenv("HOME")
+  local chemin = CONF.claude:gsub("%$HOME", HOME)
+  self.detection.detecter(function(_, profils)
+    self.releve.executer(nil, "--version", function(code, sortie)
+      local cli
+      for _, p in ipairs({ "/opt/homebrew/bin/hs", "/usr/local/bin/hs" }) do
+        if hs.fs.attributes(p) then cli = p; break end
+      end
+      local comptes = {}
+      for _, c in ipairs(self.comptes or {}) do
+        local s = hs.settings.get(c.cle)
+        comptes[#comptes + 1] = { nom = c.nom, mode = self.modes[c.nomMode].LIBELLE, erreur = c.erreur,
+          releve = type(s) == "table" and s.ts or nil }
+      end
+      local texte = self.diagnostic.rapport({
+        versionSpoon = obj.version, versionHammerspoon = hs.processInfo.version,
+        ipc = package.loaded["hs.ipc"] ~= nil, cli = cli,
+        claude = { chemin = chemin, present = hs.fs.attributes(chemin) ~= nil,
+                   version = (code == 0 and #sortie > 0) and (sortie:gsub("%s+$", "")) or nil },
+        profils = profils, comptes = comptes, illisibles = self.illisibles,
+        fichierPreferences = self.preferences.FICHIER,
+        preferencesPresentes = hs.fs.attributes(self.preferences.FICHIER) ~= nil,
+        maintenant = os.time(), format = self.format,
+      })
+      print("ClaudeBudget : vérification de l'installation\n" .. texte)
+      local bouton = hs.dialog.blockAlert("ClaudeBudget : vérification de l'installation", texte, "OK", "Copier")
+      if bouton == "Copier" then hs.pasteboard.setContents(texte) end
+    end)
+  end)
 end
 
 return obj

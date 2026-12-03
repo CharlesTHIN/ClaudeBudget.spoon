@@ -10,8 +10,9 @@ return function(CONF)
   local COULEURS = { vert = { hex = "#30A46C" }, orange = { hex = "#F76B15" }, rouge = { hex = "#E5484D" },
                      gris = { white = 0.6 }, piste = { white = 1, alpha = 0.25 }, repere = { white = 1 } }
 
-  -- L : { longue, courte } (voir modes/*.fenetres) ; prefs : préférences d'affichage ; icones : images
-  function D.image(L, prefs, icones)
+  -- F : { fenetreLongue, fenetreCourte } (voir modes/*.fenetres) ; prefs : préférences d'affichage ; icones : images
+  function D.image(F, prefs, icones)
+    local L = { F.fenetreLongue, F.fenetreCourte }   -- ordre d'affichage : longue en haut (ou à gauche)
     local police = CONF.policeChiffres
     local largeurTexte = 0
     for _, l in ipairs(L) do
