@@ -18,7 +18,8 @@
 ---   v2    plusieurs comptes : profils ~/.claude et ~/.claude-* détectés et identifiés par leur organisation,
 ---         un élément de barre des menus par compte, préférences propres à chaque compte ; mode déduit de l'offre
 ---         (Entreprise : mois et jour ; Team : semaine en temps de travail et session de 5 h) ; relevés décalés ;
----         diagnostic « Vérifier l'installation ».
+---         diagnostic « Vérifier l'installation » ; v2.0.1 : icône Claude facultative (préférence par compte) ;
+---         v2.0.2 : pourcentages Team sans espace (« 63% »).
 ---   v2.1  prévue : ouverture de la page Utilisation là où tourne chaque compte (application, PWA, web…).
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
@@ -28,7 +29,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.0"
+obj.version = "2.0.2"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -176,7 +177,6 @@ function obj:_demarrerComptes(comptes, profils)
     c.nomMode = self:_choisirMode(c.typeAbonnement, nil)
     self:_migrer(c)
     c.prefs = self.preferences.charger(c.id)
-    c.icones = self:_icones({ CONF.iconeClaude, c.icone })
     c.barre = hs.menubar.new()
     c.barre:setMenu(function() return self:_menu(c) end)
     self:maj(c)
@@ -206,7 +206,12 @@ function obj:maj(c)
     return
   end
   if not c.barre then return end
-  local ok, img = pcall(self.dessin.image, self.modes[c.nomMode].fenetres(self:_etat(c)), c.prefs, c.icones)
+  -- Icônes : Claude (facultative, préférence « Afficher l'icône Claude »), puis celle de l'organisation
+  local noms = {}
+  if c.prefs.iconeClaude then noms[#noms + 1] = self.config.iconeClaude end
+  if c.icone then noms[#noms + 1] = c.icone end
+  local icones = self:_icones(noms)
+  local ok, img = pcall(self.dessin.image, self.modes[c.nomMode].fenetres(self:_etat(c)), c.prefs, icones)
   if ok and img then
     c.barre:setIcon(img, false)
     c.barre:setTitle("")

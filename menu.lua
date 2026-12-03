@@ -33,6 +33,7 @@ function MN.construire(lignes, actions, prefs, erreur, noms)
     { title = "    Cercles inversés (" .. noms.fenetreCourte .. " à l'extérieur)", checked = prefs.inverse,
       disabled = prefs.forme ~= "cercles" or not prefs.concentriques, fn = actions.choisir("inverse", not prefs.inverse) },
     { title = "-" },
+    { title = "Afficher l'icône Claude", checked = prefs.iconeClaude, fn = actions.choisir("iconeClaude", not prefs.iconeClaude) },
     { title = "Afficher les " .. noms.valeurs, checked = prefs.montants, fn = actions.choisir("montants", not prefs.montants) },
   } }
   items[#items + 1] = { title = "Vérifier l'installation", fn = actions.verifier }

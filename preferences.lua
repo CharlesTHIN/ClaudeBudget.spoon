@@ -1,13 +1,14 @@
 -- Préférences d'affichage, propres à chaque compte, modifiées depuis le sous-menu Préférences de son élément.
 -- Fichier JSON hors du Spoon (~/.config/claude-budget/preferences.json) : propre à l'utilisateur,
 -- versionnable avec chezmoi si on veut les partager entre ordis.
--- Structure : { comptes = { [identifiant d'organisation] = { organisation, forme, concentriques, inverse, montants } } }.
+-- Structure : { comptes = { [identifiant d'organisation] = { organisation, forme, concentriques, inverse, montants,
+--   iconeClaude } } }.
 -- Clés au premier niveau (format v1.x, un seul compte) : reprises comme valeurs par défaut de chaque compte.
 local P = {}
 
 local DOSSIER = os.getenv("HOME") .. "/.config/claude-budget"
 local FICHIER = DOSSIER .. "/preferences.json"
-local DEFAUT = { forme = "barres", concentriques = true, inverse = false, montants = true }   -- forme : "barres" ou "cercles"
+local DEFAUT = { forme = "barres", concentriques = true, inverse = false, montants = true, iconeClaude = true }   -- forme : "barres" ou "cercles"
 
 P.FICHIER = FICHIER
 

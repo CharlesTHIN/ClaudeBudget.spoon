@@ -10,7 +10,8 @@ Spoon Hammerspoon : suivi de la consommation Claude dans la barre des menus.
     en équirépartition du disponible sur les jours ouvrés restants) ;
   - **Team** (limites de débit en pourcentage) : jauge longue = semaine glissante (repère en temps de travail),
     jauge courte = session de 5 h (repère en temps écoulé), sans plafond.
-- Barres ou cercles, concentriques (éventuellement inversés) ou non, valeurs affichées ou non.
+- Barres ou cercles, concentriques (éventuellement inversés) ou non, valeurs affichées ou non, icône Claude
+  affichée ou non (l'icône de l'organisation reste).
 - Relevé via Claude Code (`get_usage`, sans appel au modèle), toutes les 60 s par compte, décalés entre comptes.
 - Journée de travail 8 h 30 → 19 h, lundi au vendredi, jours fériés français exclus.
 - Définitions des repères et des couleurs : en tête de `modes/entreprise.lua` et de `modes/team.lua`.

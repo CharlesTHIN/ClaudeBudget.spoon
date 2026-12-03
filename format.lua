@@ -8,8 +8,8 @@ function F.fr(x, n) return (string.format("%." .. (n or 0) .. "f", x):gsub("%.",
 -- Une décimale sous 100, entier au-delà (affichage compact dans la barre des menus)
 function F.nombre(x) return x >= 100 and F.fr(x, 0) or F.fr(x, 1) end
 
--- Pourcentage entier (mode Team) : 31,5 → « 32 % »
-function F.pourcent(x) return F.fr(x, 0) .. " %" end
+-- Pourcentage entier, sans espace (mode Team, affichage compact) : 31,5 → « 32% »
+function F.pourcent(x) return F.fr(x, 0) .. "%" end
 
 -- Jours écoulés depuis le 1er janvier 1970 (calendrier grégorien, algorithme de H. Hinnant)
 local function joursDepuisCivil(y, m, d)
