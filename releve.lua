@@ -1,0 +1,68 @@
+-- Relevé de consommation via Claude Code (requête de contrôle get_usage, sans appel au modèle ni jeton consommé).
+-- Renvoie au rappel les rate_limits bruts ; l'interprétation appartient au mode (Entreprise, Team…).
+--
+-- Seule voie fiable trouvée : pas d'API officielle de dépense pour un membre Entreprise, et Claude Usage diverge.
+-- get_usage est marquée expérimentale par Anthropic (forme de réponse susceptible de changer) ; Claude Code ≥ 2.1.261.
+-- Lancement par zsh -l pour hériter de l'environnement de connexion (Netskope) ; compte choisi par CLAUDE_CONFIG_DIR.
+-- Coût mesuré : ≈ 0,7 s de calcul et ≈ 270 Mo de mémoire pendant moins d'une seconde par relevé.
+return function(CONF)
+  local R = {}
+
+  local REQUETES = '{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}\n'
+    .. '{"type":"control_request","request_id":"2","request":{"subtype":"get_usage","skip_behaviors":true}}\n'
+  local COMMANDE = 'exec "$HOME/.local/bin/claude" -p --setting-sources "" --no-session-persistence '
+    .. '--input-format stream-json --output-format stream-json --verbose'
+
+  -- rappel(reponse, erreur) : reponse = { rateLimits, typeAbonnement } ou nil, erreur = texte ou nil
+  -- dossierConfig : dossier de profil Claude Code (CLAUDE_CONFIG_DIR), nil = profil par défaut
+  function R.lancer(dossierConfig, rappel)
+    local tache, delai
+    local tampon, fini = "", false
+    local function conclure(reponse, erreur)
+      if fini then return end
+      fini = true
+      if delai then delai:stop() end
+      if tache and tache:isRunning() then tache:terminate() end
+      rappel(reponse, erreur)
+    end
+    local commande = (dossierConfig and ('CLAUDE_CONFIG_DIR=' .. string.format("%q", dossierConfig) .. ' ') or '') .. COMMANDE
+    tache = hs.task.new("/bin/zsh",
+      function(code, _, err)
+        conclure(nil, "Claude Code s'est arrêté sans réponse (code " .. tostring(code) .. ")"
+          .. ((err and #err > 0) and (" : " .. err:sub(1, 150)) or ""))
+      end,
+      function(_, out, _)
+        tampon = tampon .. (out or "")
+        while true do
+          local i = tampon:find("\n", 1, true)
+          if not i then break end
+          local ligne = tampon:sub(1, i - 1)
+          tampon = tampon:sub(i + 1)
+          if ligne:find('"request_id":"2"', 1, true) then
+            local ok, j = pcall(hs.json.decode, ligne)
+            local r = ok and j and j.response and j.response.response
+            if r and r.rate_limits then
+              conclure({ rateLimits = r.rate_limits, typeAbonnement = r.subscription_type })
+            else
+              conclure(nil, "réponse de Claude Code illisible")
+            end
+            return false
+          end
+        end
+        return true
+      end,
+      { "-lc", commande })
+    if not tache or not tache:start() then
+      fini = true
+      rappel(nil, "impossible de lancer Claude Code")
+      return nil
+    end
+    tache:setInput(REQUETES)
+    delai = hs.timer.doAfter(CONF.delaiReleve, function()
+      conclure(nil, "pas de réponse de Claude Code en " .. CONF.delaiReleve .. " s")
+    end)
+    return tache
+  end
+
+  return R
+end
