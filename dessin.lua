@@ -1,7 +1,7 @@
 -- Rendu de l'élément de la barre des menus : icônes, jauges (barres ou cercles), montants.
 -- Image unique dessinée avec hs.canvas puis posée comme icône (non « template » : couleurs conservées).
 -- Barres : fenêtre longue en haut, courte en bas. Cercles concentriques : longue à l'extérieur, courte à
--- l'intérieur ; sinon côte à côte (longue à gauche). Montants à droite sur deux lignes (longue en haut).
+-- l'intérieur (inversé en option) ; sinon côte à côte (longue à gauche). Montants à droite sur deux lignes (longue en haut).
 -- Toute consommation non nulle reste visible (largeur ou arc minimal). Couleurs vives prévues pour une barre
 -- des menus sombre ; gris = relevé périmé ou absent.
 return function(CONF)
@@ -45,8 +45,10 @@ return function(CONF)
         end
       end
       if prefs.concentriques then
-        anneau(L[1], x + 10, H / 2, 8.5)
-        anneau(L[2], x + 10, H / 2, 4.5)
+        local exterieur, interieur = L[1], L[2]
+        if prefs.inverse then exterieur, interieur = L[2], L[1] end   -- option « cercles inversés »
+        anneau(exterieur, x + 10, H / 2, 8.5)
+        anneau(interieur, x + 10, H / 2, 4.5)
         x = x + 20
       else
         anneau(L[1], x + 9, H / 2, 7.5)

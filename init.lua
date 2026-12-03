@@ -13,7 +13,8 @@
 ---   v1    module unique claude_budget.lua (SwiftBar abandonné au profit de Hammerspoon, déjà installé) ;
 ---   v1.1  préférences : barres ou cercles, concentriques ou non, montants affichés ou non ;
 ---   v1.2  format Spoon, dépôt dédié (CharlesTHIN/ClaudeBudget.spoon) déclaré comme externe dans chezmoi,
----         code découpé par thème (voir README.md) ; v1.2.1 : journée 8 h 30 → 19 h, règle de couleur unique.
+---         code découpé par thème (voir README.md) ; v1.2.1 : journée 8 h 30 → 19 h, règle de couleur unique ;
+---         v1.2.3 : option « cercles inversés » (fenêtre courte à l'extérieur).
 ---   v2    prévue : plusieurs comptes (profils ~/.claude*, identifiés par leur organisation), mode Team
 ---         (session de 5 h, semaine en temps de travail), un élément de barre des menus par compte, diagnostic.
 ---
@@ -24,7 +25,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "1.2.1"
+obj.version = "1.2.3"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"

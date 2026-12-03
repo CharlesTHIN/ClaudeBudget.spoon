@@ -5,7 +5,7 @@ local P = {}
 
 local DOSSIER = os.getenv("HOME") .. "/.config/claude-budget"
 local FICHIER = DOSSIER .. "/preferences.json"
-local DEFAUT = { forme = "barres", concentriques = true, montants = true }   -- forme : "barres" ou "cercles"
+local DEFAUT = { forme = "barres", concentriques = true, inverse = false, montants = true }   -- forme : "barres" ou "cercles"
 
 function P.charger()
   local p = hs.json.read(FICHIER) or {}

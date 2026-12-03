@@ -30,6 +30,8 @@ function MN.construire(lignes, actions, prefs, erreur)
     { title = "Jauges en cercles", checked = prefs.forme == "cercles", fn = actions.choisir("forme", "cercles") },
     { title = "    Cercles concentriques", checked = prefs.concentriques, disabled = prefs.forme ~= "cercles",
       fn = actions.choisir("concentriques", not prefs.concentriques) },
+    { title = "    Cercles inversés (jour à l'extérieur)", checked = prefs.inverse,
+      disabled = prefs.forme ~= "cercles" or not prefs.concentriques, fn = actions.choisir("inverse", not prefs.inverse) },
     { title = "-" },
     { title = "Afficher les montants", checked = prefs.montants, fn = actions.choisir("montants", not prefs.montants) },
   } }

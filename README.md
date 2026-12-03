@@ -4,7 +4,7 @@ Spoon Hammerspoon : suivi de la consommation Claude dans la barre des menus.
 
 - **v1.2.x** : compte Entreprise (budget mensuel en dollars). Jauge longue = mois, jauge courte = jour
   (plafond du jour en équirépartition du disponible sur les jours ouvrés restants). Barres ou cercles,
-  concentriques ou non, montants affichés ou non.
+  concentriques (éventuellement inversés) ou non, montants affichés ou non.
 - Relevé via Claude Code (`get_usage`, sans appel au modèle), toutes les 60 s par défaut.
 - Journée de travail 8 h 30 → 19 h, lundi au vendredi, jours fériés français exclus.
 - Définitions du plafond du jour et du rythme du mois : en tête de `modes/entreprise.lua`.
