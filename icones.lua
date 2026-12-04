@@ -1,4 +1,8 @@
--- Icônes de la barre des menus : sources locales du Spoon (dossier icones/), converties en silhouettes blanches.
+-- Icônes de la barre des menus : sources locales du Spoon (dossier icones/), affichées de trois façons :
+--   « silhouette » : blanche sur fond transparent (par défaut) ;
+--   « tuile » : silhouette blanche sur un carré arrondi de couleur (logo Claude colorisé : fond orangé) ;
+--   « original » : fichier affiché tel quel (logos colorisés des organisations) ; avec noirEnBlanc, ses parties
+--     noires ou presque passent en blanc, pour rester visibles sur une barre des menus sombre.
 -- Sources versionnées avec le Spoon (aucun téléchargement) : étoile Claude (LobeHub, monochrome), emblème Pixid
 -- et A stylisé Akvize (kit ~/Applications/Badges). SVG lus directement par macOS.
 -- Conversion : est « logo » tout pixel opaque différent de la couleur du coin haut gauche (fond transparent ou uni).
@@ -43,13 +47,66 @@ local function silhouette(img)
   return res
 end
 
--- dossier : chemin du dossier icones/ du Spoon ; noms : liste de fichiers dans l'ordre d'affichage
--- Renvoie la liste des silhouettes lisibles, et la liste des fichiers illisibles
-function I.charger(dossier, noms)
+-- Silhouette blanche (réduite à 70 %) sur un carré arrondi de la couleur donnée
+local function tuile(img, couleur)
+  local s = silhouette(img)
+  local r = hs.canvas.new({ x = 0, y = 0, w = COTE, h = COTE })
+  local m = COTE * 0.15
+  r[1] = { type = "rectangle", action = "fill", fillColor = couleur,
+           roundedRectRadii = { xRadius = COTE * 0.22, yRadius = COTE * 0.22 } }
+  r[2] = { type = "image", image = s, imageScaling = "scaleProportionally", frame = { x = m, y = m, w = COTE - 2 * m, h = COTE - 2 * m } }
+  local res = r:imageFromCanvas()
+  r:delete()
+  return res
+end
+
+-- Fichier tel quel, mis à la résolution des autres icônes ; noirEnBlanc : pixels opaques quasi noirs repeints en blanc
+local function original(img, noirEnBlanc)
+  local r = hs.canvas.new({ x = 0, y = 0, w = COTE, h = COTE })
+  r[1] = { type = "image", image = img, imageScaling = "scaleProportionally", frame = { x = 0, y = 0, w = COTE, h = COTE } }
+  local res = r:imageFromCanvas()
+  if noirEnBlanc then
+    local function noir(x, y)
+      local p = res:colorAt({ x = x + 0.5, y = y + 0.5 }) or {}
+      local q = hs.drawing.color.asRGB(p) or p
+      return (q.alpha or 1) >= 0.5 and math.max(q.red or 0, q.green or 0, q.blue or 0) < 0.2
+    end
+    for y = 0, COTE - 1 do
+      local x = 0
+      while x < COTE do
+        if noir(x, y) then
+          local x2 = x
+          while x2 + 1 < COTE and noir(x2 + 1, y) do x2 = x2 + 1 end
+          r[#r + 1] = { type = "rectangle", action = "fill", fillColor = { white = 1 }, frame = { x = x, y = y, w = x2 - x + 1, h = 1 } }
+          x = x2 + 1
+        else
+          x = x + 1
+        end
+      end
+    end
+    res = r:imageFromCanvas()
+  end
+  r:delete()
+  return res
+end
+
+-- dossier : chemin du dossier icones/ du Spoon ; icones : liste, dans l'ordre d'affichage, de noms de fichiers
+-- (silhouette) ou de { fichier, mode = "silhouette" | "tuile" | "original", couleur (tuile) }
+-- Renvoie la liste des images lisibles, et la liste des fichiers illisibles
+function I.charger(dossier, icones)
   local images, illisibles = {}, {}
-  for _, nom in ipairs(noms) do
-    local src = hs.image.imageFromPath(dossier .. nom)
-    if src then images[#images + 1] = silhouette(src) else illisibles[#illisibles + 1] = nom end
+  for _, ic in ipairs(icones) do
+    if type(ic) == "string" then ic = { fichier = ic } end
+    local src = hs.image.imageFromPath(dossier .. ic.fichier)
+    if not src then
+      illisibles[#illisibles + 1] = ic.fichier
+    elseif ic.mode == "tuile" then
+      images[#images + 1] = tuile(src, ic.couleur)
+    elseif ic.mode == "original" then
+      images[#images + 1] = original(src, ic.noirEnBlanc)
+    else
+      images[#images + 1] = silhouette(src)
+    end
   end
   return images, illisibles
 end

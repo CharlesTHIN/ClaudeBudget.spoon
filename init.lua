@@ -28,6 +28,9 @@
 ---         plus que pour les autres jours et avant la première action ;
 ---         v2.2.1 : application de bureau ouverte : panneau des réglages par-dessus la conversation (menu
 ---         « Paramètres… »), au lieu de la page pleine.
+---   v2.3  option « Logos colorisés » (Claude sur fond orangé, logos d'organisation en couleur) ; préférences
+---         rangées en deux groupes : jauges et montants, logos ; parties noires des logos colorisés en blanc
+---         quand l'apparence est sombre.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -36,7 +39,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.2.1"
+obj.version = "2.3"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -68,12 +71,13 @@ obj.config = {
   policeChiffres   = { name = "Menlo", size = 9 },
   claude           = "$HOME/.local/bin/claude",   -- Claude Code (développé par le shell de connexion)
   iconeClaude      = "claude-etoile.png",         -- dans le dossier icones/ du Spoon
+  couleurClaude    = { hex = "#D97757" },         -- fond orangé du logo Claude colorisé
   -- Organisations reconnues (motif cherché dans le nom renvoyé par Claude Code, en minuscules).
   -- lienUtilisation (facultatif) : lien imposé pour « Ouvrir Claude › Utilisation », à la place de la recherche
   -- automatique de la surface (application, PWA, onglet).
   organisations    = {
-    { motif = "pixid",  nom = "Pixid",  icone = "pixid-embleme-blanc.svg" },
-    { motif = "akvize", nom = "Akvize", icone = "akvize-a-blanc.svg" },
+    { motif = "pixid",  nom = "Pixid",  icone = "pixid-embleme-blanc.svg", iconeCouleur = "pixid-embleme.svg" },
+    { motif = "akvize", nom = "Akvize", icone = "akvize-a-blanc.svg",      iconeCouleur = "akvize-a-orange.svg" },
   },
   lienUtilisationParDefaut = "https://claude.ai/settings/usage",   -- aucune surface trouvée : navigateur par défaut
 }
@@ -143,16 +147,21 @@ function obj:stop()
   return self
 end
 
--- Silhouettes des icônes (mises en cache : la conversion est coûteuse)
-function obj:_icones(noms)
+-- Images des icônes (mises en cache : la conversion est coûteuse). specs : { fichier, mode, couleur, repli },
+-- repli : spécification utilisée si le fichier est illisible (logo colorisé absent → silhouette blanche)
+function obj:_icones(specs)
   local l = {}
-  for _, nom in ipairs(noms) do
-    if self.cacheIcones[nom] == nil then
-      local images, illisibles = self.chargeurIcones.charger(DOSSIER .. "icones/", { nom })
-      self.cacheIcones[nom] = images[1] or false
-      for _, x in ipairs(illisibles) do self.illisibles[#self.illisibles + 1] = x end
+  for _, sp in ipairs(specs) do
+    while sp do
+      local cle = sp.fichier .. ":" .. (sp.mode or "silhouette") .. (sp.noirEnBlanc and ":blanc" or "")
+      if self.cacheIcones[cle] == nil then
+        local images, illisibles = self.chargeurIcones.charger(DOSSIER .. "icones/", { sp })
+        self.cacheIcones[cle] = images[1] or false
+        for _, x in ipairs(illisibles) do self.illisibles[#self.illisibles + 1] = x end
+      end
+      if self.cacheIcones[cle] then l[#l + 1] = self.cacheIcones[cle]; break end
+      sp = sp.repli
     end
-    if self.cacheIcones[nom] then l[#l + 1] = self.cacheIcones[nom] end
   end
   return l
 end
@@ -241,8 +250,18 @@ function obj:maj(c)
   if not c.barre then return end
   -- Icônes : Claude (facultative, préférence « Afficher l'icône Claude »), puis celle de l'organisation
   local noms = {}
-  if c.prefs.iconeClaude then noms[#noms + 1] = self.config.iconeClaude end
-  if c.icone then noms[#noms + 1] = c.icone end
+  local couleur = c.prefs.logosCouleur
+  if c.prefs.iconeClaude then
+    noms[#noms + 1] = couleur and { fichier = self.config.iconeClaude, mode = "tuile", couleur = self.config.couleurClaude }
+                              or { fichier = self.config.iconeClaude }
+  end
+  if c.icone then
+    -- Logo colorisé : parties noires en blanc quand l'apparence est sombre (barre des menus sombre), sinon noires ;
+    -- suivi automatique du changement d'apparence (clé de cache différente, redessin toutes les 30 s)
+    noms[#noms + 1] = (couleur and c.iconeCouleur)
+      and { fichier = c.iconeCouleur, mode = "original", noirEnBlanc = hs.host.interfaceStyle() == "Dark", repli = { fichier = c.icone } }
+      or { fichier = c.icone }
+  end
   local icones = self:_icones(noms)
   local ok, img = pcall(self.dessin.image, self.modes[c.nomMode].fenetres(self:_etat(c)), c.prefs, icones)
   if ok and img then
