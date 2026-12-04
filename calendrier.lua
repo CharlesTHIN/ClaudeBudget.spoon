@@ -3,8 +3,11 @@
 --
 -- Jours ouvrés : lundi au vendredi, moins les jours fériés français (fixes, et lundi de Pâques, Ascension,
 -- lundi de Pentecôte calculés depuis Pâques ; Pentecôte réglable) et les absences déclarées (CONF.absences).
--- Fraction du jour : part écoulée de la journée de travail (CONF.heureDebut → CONF.heureFin, 8 h 30 → 19 h),
--- 0 avant, 1 après. Rien n'étant consommé hors de ces heures, c'est la base des repères « attendus ».
+-- Fraction du jour : part écoulée de la journée de travail (début → CONF.heureFin, 19 h), 0 avant, 1 après.
+-- Rien n'étant consommé hors de ces heures, c'est la base des repères « attendus ».
+-- Début de la journée : pour aujourd'hui, la première action observée de l'utilisateur (C.fixerDebut, appelé par
+-- init.lua), même si elle est plus tardive ; pour les autres jours, et avant toute action, l'heure habituelle
+-- CONF.heureDebut (8 h 30).
 -- Temps de travail entre deux instants (C.travail) : somme des heures de travail des jours ouvrés comprises
 -- entre les deux, pour les fenêtres glissantes du mode Team (semaine de 7 jours).
 return function(CONF)
@@ -41,6 +44,15 @@ return function(CONF)
   end
 
   local cacheFeries, absences = {}, {}
+  local debutObserve   -- { jour = "AAAA-MM-JJ", heure = heure décimale } : première action du jour
+
+  function C.fixerDebut(jour, heure) debutObserve = jour and { jour = jour, heure = heure } or nil end
+
+  -- Heure de début (décimale) d'un jour (date normalisée)
+  local function heureDebut(y, m, d)
+    if debutObserve and debutObserve.jour == string.format("%04d-%02d-%02d", y, m, d) then return debutObserve.heure end
+    return CONF.heureDebut
+  end
   for _, a in ipairs(CONF.absences) do absences[a] = true end
 
   -- Jour ouvré : lundi au vendredi, ni férié ni absence (date normalisée : le 32/12 est le 1/1 suivant)
@@ -62,6 +74,7 @@ return function(CONF)
   end
 
   -- Durée d'une journée de travail, en secondes
+  -- Durée d'une journée de travail habituelle, en secondes
   function C.dureeJour() return (CONF.heureFin - CONF.heureDebut) * 3600 end
 
   -- Temps de travail (secondes) entre les instants a et b : heures de travail des jours ouvrés, au prorata aux bornes
@@ -70,7 +83,7 @@ return function(CONF)
     local n, total, i = os.date("*t", a), 0, 0
     while true do
       local j = os.date("*t", midi(n.year, n.month, n.day + i))
-      local deb = aHeure(j.year, j.month, j.day, CONF.heureDebut)
+      local deb = aHeure(j.year, j.month, j.day, heureDebut(j.year, j.month, j.day))
       if deb >= b then break end
       if C.estOuvre(j.year, j.month, j.day) then
         local fin = aHeure(j.year, j.month, j.day, CONF.heureFin)
@@ -91,7 +104,7 @@ return function(CONF)
         c.ecoules = c.ecoules + 1
       elseif d == n.day then
         c.ouvre = true
-        c.deb = aHeure(n.year, n.month, d, CONF.heureDebut)
+        c.deb = aHeure(n.year, n.month, d, heureDebut(n.year, n.month, d))
         c.fin = aHeure(n.year, n.month, d, CONF.heureFin)
         c.frac = math.max(0, math.min(1, (t - c.deb) / (c.fin - c.deb)))
       else

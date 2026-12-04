@@ -13,7 +13,8 @@ Spoon Hammerspoon : suivi de la consommation Claude dans la barre des menus.
 - Barres ou cercles, concentriques (éventuellement inversés) ou non, valeurs affichées ou non, icône Claude
   affichée ou non (l'icône de l'organisation reste).
 - Relevé via Claude Code (`get_usage`, sans appel au modèle), toutes les 60 s par compte, décalés entre comptes.
-- Journée de travail 8 h 30 → 19 h, lundi au vendredi, jours fériés français exclus.
+- Journée de travail jusqu'à 19 h, lundi au vendredi, jours fériés français exclus ; elle commence à la première
+  action de l'utilisateur (clavier, souris, trackpad) à partir de 6 h, ou à 8 h 30 pour les jours non observés.
 - Définitions des repères et des couleurs : en tête de `modes/entreprise.lua` et de `modes/team.lua`.
 - Menu › Ouvrir Claude › Utilisation : là où tourne le compte (application de bureau, PWA ou onglet de navigateur,
   trouvés par l'organisation présente dans leur stockage claude.ai), sinon navigateur par défaut.

@@ -23,6 +23,9 @@
 ---   v2.1  « Ouvrir Claude › Utilisation » là où tourne le compte : application de bureau, PWA ou onglet de
 ---         navigateur, trouvés par l'organisation présente dans leur stockage claude.ai (voir surfaces.lua) ;
 ---         v2.1.1 : « Claude » en tête du menu de chaque élément (l'icône Claude étant facultative).
+---   v2.2  début de journée dynamique : première action de l'utilisateur au clavier, à la souris ou au trackpad
+---         (à partir de 6 h, avant 19 h), même plus tardive que l'heure habituelle ; celle-ci (8 h 30) ne sert
+---         plus que pour les autres jours et avant la première action.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -31,7 +34,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.1.1"
+obj.version = "2.2"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -39,15 +42,18 @@ obj.license = "Usage personnel"
 local DOSSIER = hs.spoons.scriptPath()
 local function charger(nom) return dofile(DOSSIER .. nom) end
 
-local CLE = "claudeBudget.releve"   -- hs.settings : préfixe de l'état mémorisé de chaque compte (CLE.<organisation>)
+local CLE = "claudeBudget.releve"
+local CLE_DEBUT = "claudeBudget.debutJour"   -- hs.settings : { jour, heure } de la première action du jour   -- hs.settings : préfixe de l'état mémorisé de chaque compte (CLE.<organisation>)
 
 --- ClaudeBudget.config
 --- Variable
 --- Réglages par défaut ; chaque clé peut être remplacée par l'argument de :start().
 obj.config = {
   budgetParDefaut  = 200,     -- dollars (Entreprise), utilisé tant que Claude Code n'a pas renvoyé la limite
-  heureDebut       = 8.5,     -- journée de travail (heures décimales : 8.5 = 8 h 30)
+  heureDebut       = 8.5,     -- début habituel (heures décimales : 8.5 = 8 h 30) ; aujourd'hui : première action
   heureFin         = 19,
+  heurePlancher    = 6,       -- actions ignorées avant cette heure (nuit) pour fixer le début de la journée
+  seuilActivite    = 60,      -- secondes : une action dans ce délai avant une vérification compte comme activité
   feries           = true,    -- exclure les jours fériés français
   lundiPentecote   = true,    -- true = chômé, false = travaillé (journée de solidarité)
   absences         = {},      -- congés, RTT… ex. { "2026-12-24", "2026-12-31" }
@@ -98,6 +104,9 @@ function obj:start(config)
   self.chargeurIcones = charger("icones.lua")
   self.cacheIcones, self.illisibles = {}, {}
   self.comptes = {}
+  local d = hs.settings.get(CLE_DEBUT)
+  if type(d) == "table" and d.jour == os.date("%Y-%m-%d") then self.calendrier.fixerDebut(d.jour, d.heure) end
+  self:_observerActivite()
 
   -- Élément provisoire pendant la recherche des comptes (remplacé ensuite, ou gardé si aucun compte)
   self.barreAttente = hs.menubar.new()
@@ -205,8 +214,25 @@ end
 --- ClaudeBudget:maj([compte])
 --- Method
 --- Redessine l'élément d'un compte, ou de tous les comptes.
+-- Début de la journée : première action de l'utilisateur observée aujourd'hui (entre heurePlancher et heureFin)
+function obj:_observerActivite()
+  local CONF = self.config
+  local jour = os.date("%Y-%m-%d")
+  local d = hs.settings.get(CLE_DEBUT)
+  if type(d) == "table" and d.jour == jour then return end
+  local inactif = hs.host.idleTime()
+  if not inactif or inactif > CONF.seuilActivite then return end
+  local t = os.date("*t", os.time() - math.floor(inactif))
+  local heure = t.hour + t.min / 60
+  if os.date("%Y-%m-%d", os.time() - math.floor(inactif)) ~= jour
+     or heure < CONF.heurePlancher or heure >= CONF.heureFin then return end
+  hs.settings.set(CLE_DEBUT, { jour = jour, heure = heure })
+  self.calendrier.fixerDebut(jour, heure)
+end
+
 function obj:maj(c)
   if not c then
+    self:_observerActivite()
     for _, x in ipairs(self.comptes or {}) do self:maj(x) end
     return
   end
@@ -292,6 +318,10 @@ function obj:_menu(c)
   -- Première ligne : « Claude » d'abord, pour que l'élément reste identifiable sans l'icône Claude
   local lignes = { { "Claude · " .. c.organisation .. " · " .. mode.LIBELLE } }
   for _, l in ipairs(mode.lignesMenu(self:_etat(c))) do lignes[#lignes + 1] = l end
+  local d = hs.settings.get(CLE_DEBUT)
+  if type(d) == "table" and d.jour == os.date("%Y-%m-%d") then
+    lignes[#lignes + 1] = { string.format("Journée commencée à %02d:%02d", math.floor(d.heure), math.floor(d.heure % 1 * 60 + 0.5)) }
+  end
   return self.menu.construire(lignes, actions, c.prefs, c.erreur, mode.NOMS)
 end
 
