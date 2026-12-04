@@ -25,7 +25,9 @@
 ---         v2.1.1 : « Claude » en tête du menu de chaque élément (l'icône Claude étant facultative).
 ---   v2.2  début de journée dynamique : première action de l'utilisateur au clavier, à la souris ou au trackpad
 ---         (à partir de 6 h, avant 19 h), même plus tardive que l'heure habituelle ; celle-ci (8 h 30) ne sert
----         plus que pour les autres jours et avant la première action.
+---         plus que pour les autres jours et avant la première action ;
+---         v2.2.1 : application de bureau ouverte : panneau des réglages par-dessus la conversation (menu
+---         « Paramètres… »), au lieu de la page pleine.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -34,7 +36,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.2"
+obj.version = "2.2.1"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"

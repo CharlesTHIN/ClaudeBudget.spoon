@@ -242,16 +242,38 @@ return function(CONF)
       .. cible.id .. ') to "' .. adresse:gsub('"', '%%22') .. '"')
   end
 
+  -- Application de bureau en cours : premier plan, puis son menu « Paramètres… » (⌘,), qui ouvre le panneau des
+  -- réglages par-dessus la page affichée (conversation conservée), sur le dernier onglet consulté.
+  -- Ni l'adresse de la page (pas d'AppleScript, arbre d'accessibilité vide) ni l'onglet ne sont accessibles :
+  -- l'onglet Utilisation n'est garanti que s'il était le dernier consulté (constaté le 04/12/2026).
+  -- Application fermée : lien claude://…/settings/usage (page Utilisation pleine).
+  local function ouvrirApplication(s)
+    local lien = "claude://claude.ai/settings/usage"
+    local app
+    if s.app then
+      for _, a in ipairs(hs.application.runningApplications()) do
+        local ok, p = pcall(function() return a:path() end)   -- path() lève une erreur pour certains processus
+        if ok and p == s.app then app = a; break end
+      end
+    end
+    if not app then
+      if s.app then return hs.task.new("/usr/bin/open", nil, { "-a", s.app, lien }):start() end
+      return hs.urlevent.openURL(lien)
+    end
+    app:activate(true)
+    hs.timer.doAfter(0.3, function()
+      if not app:selectMenuItem({ "Claude", "Paramètres…" }) and not app:selectMenuItem({ "Claude", "Settings…" }) then
+        hs.eventtap.keyStroke({ "cmd" }, ",", 0, app)
+      end
+    end)
+  end
+
   -- Ouvre la page Utilisation sur une surface (nil : lien par défaut dans le navigateur par défaut)
   function S.ouvrir(s, lienParDefaut)
     local web = WEB
     if not s then return hs.urlevent.openURL(lienParDefaut) end
     if s.type == "application" then
-      if s.app then
-        hs.task.new("/usr/bin/open", nil, { "-a", s.app, "claude://claude.ai/settings/usage" }):start()
-      else
-        hs.urlevent.openURL("claude://claude.ai/settings/usage")
-      end
+      ouvrirApplication(s)
     elseif s.type == "pwa" then
       ouvrirPwa(s)
     else
