@@ -1,5 +1,5 @@
 -- Icônes de la barre des menus : sources locales du Spoon (dossier icones/), affichées de trois façons :
---   « silhouette » : blanche sur fond transparent (par défaut) ;
+--   « silhouette » : blanche sur fond transparent (par défaut), ou noire (noir = true) pour une barre claire ;
 --   « tuile » : silhouette blanche sur un carré arrondi de couleur (logo Claude colorisé : fond orangé) ;
 --   « original » : fichier affiché tel quel (logos colorisés des organisations) ; avec noirEnBlanc, ses parties
 --     noires ou presque passent en blanc, pour rester visibles sur une barre des menus sombre.
@@ -10,8 +10,8 @@ local I = {}
 
 local COTE = 32   -- résolution de la silhouette (points), affichée en 16
 
--- Silhouette blanche d'une image : pixels opaques et différents de la couleur du coin haut gauche
-local function silhouette(img)
+-- Silhouette d'une image (blanche, ou noire) : pixels opaques et différents de la couleur du coin haut gauche
+local function silhouette(img, noir)
   local r = hs.canvas.new({ x = 0, y = 0, w = COTE, h = COTE })
   r[1] = { type = "image", image = img, imageScaling = "scaleProportionally", frame = { x = 0, y = 0, w = COTE, h = COTE } }
   local trame = r:imageFromCanvas()
@@ -35,7 +35,7 @@ local function silhouette(img)
       if logo(x, y) then
         local x2 = x
         while x2 + 1 < COTE and logo(x2 + 1, y) do x2 = x2 + 1 end
-        out[#out + 1] = { type = "rectangle", action = "fill", fillColor = { white = 1 }, frame = { x = x, y = y, w = x2 - x + 1, h = 1 } }
+        out[#out + 1] = { type = "rectangle", action = "fill", fillColor = { white = noir and 0 or 1 }, frame = { x = x, y = y, w = x2 - x + 1, h = 1 } }
         x = x2 + 1
       else
         x = x + 1
@@ -105,7 +105,7 @@ function I.charger(dossier, icones)
     elseif ic.mode == "original" then
       images[#images + 1] = original(src, ic.noirEnBlanc)
     else
-      images[#images + 1] = silhouette(src)
+      images[#images + 1] = silhouette(src, ic.noir)
     end
   end
   return images, illisibles

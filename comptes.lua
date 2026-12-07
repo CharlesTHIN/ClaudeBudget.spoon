@@ -32,14 +32,28 @@ return function(CONF, releve)
     return { nom = organisation or "?" }
   end
 
+  -- Décodage d'une sortie JSON : seulement si elle commence par « { » (hs.json.decode écrit sinon
+  -- « ERROR: LuaSkin: Error deserialising JSON » dans la console, même sous pcall) ; sinon nil, et une ligne de
+  -- journal avec le début de la sortie brute
+  local function decoder(sortie, quoi, code)
+    local s = (sortie or ""):match("^%s*(.-)%s*$")
+    if s:sub(1, 1) ~= "{" then
+      print("ClaudeBudget : " .. quoi .. " : " .. (code == nil and "pas de réponse dans le délai"
+        or ("réponse non JSON (code " .. tostring(code) .. ") : [" .. s:sub(1, 200):gsub("\n", "⏎") .. "]")))
+      return nil
+    end
+    local ok, j = pcall(hs.json.decode, s)
+    return ok and type(j) == "table" and j or nil
+  end
+
   -- Statut d'un profil (JSON de « claude auth status », « --json » essayé en second)
   local function statut(p, rappel)
+    local quoi = "claude auth status (" .. p.dossier .. ")"
     releve.executer(p.dossierConfig, "auth status", function(code, sortie)
-      local ok, j = pcall(hs.json.decode, sortie)
-      if ok and type(j) == "table" then return rappel(j, code) end
+      local j = decoder(sortie, quoi, code)
+      if j then return rappel(j, code) end
       releve.executer(p.dossierConfig, "auth status --json", function(code2, sortie2)
-        local ok2, j2 = pcall(hs.json.decode, sortie2)
-        rappel(ok2 and type(j2) == "table" and j2 or nil, code2)
+        rappel(decoder(sortie2, quoi .. " --json", code2), code2)
       end)
     end)
   end

@@ -2,16 +2,24 @@
 -- Image unique dessinée avec hs.canvas puis posée comme icône (non « template » : couleurs conservées).
 -- Barres : fenêtre longue en haut, courte en bas. Cercles concentriques : longue à l'extérieur, courte à
 -- l'intérieur (inversé en option) ; sinon côte à côte (longue à gauche). Montants à droite sur deux lignes (longue en haut).
--- Toute consommation non nulle reste visible (largeur ou arc minimal). Couleurs vives prévues pour une barre
--- des menus sombre ; gris = relevé périmé ou absent.
+-- Toute consommation non nulle reste visible (largeur ou arc minimal) ; gris = relevé périmé ou absent.
+-- Deux palettes, choisies par sombre (voir init.lua : apparence sombre, ou pastille) : claire pour une barre des
+-- menus sombre, foncée pour une barre claire (contraste WCAG ≥ 4:1 sur gris clair, ≥ 12:1 sur noir).
+-- Pastille (option « Fond sombre ») : fond noir arrondi à 70 % derrière tout l'élément, pour rester lisible sur un
+-- fond d'écran de luminance moyenne ou sur l'écran inactif, que macOS atténue (≈ 60 % d'opacité).
 return function(CONF)
   local D = {}
 
-  local COULEURS = { vert = { hex = "#30A46C" }, orange = { hex = "#F76B15" }, rouge = { hex = "#E5484D" },
-                     gris = { white = 0.6 }, piste = { white = 1, alpha = 0.25 }, repere = { white = 1 } }
+  local CLAIRE = { vert = { hex = "#6EE7A8" }, orange = { hex = "#FFB35C" }, rouge = { hex = "#FF7B72" },
+                   gris = { white = 0.6 }, piste = { white = 1, alpha = 0.25 }, repere = { white = 1 } }
+  local FONCEE = { vert = { hex = "#1F7A4D" }, orange = { hex = "#B5590F" }, rouge = { hex = "#B42318" },
+                   gris = { white = 0.45 }, piste = { white = 0, alpha = 0.2 }, repere = { white = 0 } }
 
-  -- F : { fenetreLongue, fenetreCourte } (voir modes/*.fenetres) ; prefs : préférences d'affichage ; icones : images
-  function D.image(F, prefs, icones)
+  -- F : { fenetreLongue, fenetreCourte } (voir modes/*.fenetres) ; prefs : préférences d'affichage ; icones : images ;
+  -- sombre : barre des menus (ou pastille) sombre
+  function D.image(F, prefs, icones, sombre)
+    local COULEURS = sombre and CLAIRE or FONCEE
+    local marge = prefs.fondSombre and 4 or 0   -- espace intérieur de la pastille
     local L = { F.fenetreLongue, F.fenetreCourte }   -- ordre d'affichage : longue en haut (ou à gauche)
     local police = CONF.policeChiffres
     local largeurTexte = 0
@@ -19,7 +27,7 @@ return function(CONF)
       largeurTexte = math.max(largeurTexte, hs.drawing.getTextDrawingSize(l.texte, { font = police.name, size = police.size }).w)
     end
     local H, cote, ecart = 22, 16, 4
-    local x = 0
+    local x = marge
     local elements = {}
     for _, im in ipairs(icones) do
       elements[#elements + 1] = { type = "image", image = im, imageScaling = "scaleProportionally",
@@ -86,7 +94,12 @@ return function(CONF)
       end
       largeur = x + 4 + largeurTexte + 2
     end
+    largeur = largeur + marge
     local cv = hs.canvas.new({ x = 0, y = 0, w = largeur, h = H })
+    if prefs.fondSombre then
+      cv[1] = { type = "rectangle", action = "fill", fillColor = { white = 0, alpha = 0.7 },
+                roundedRectRadii = { xRadius = 5, yRadius = 5 }, frame = { x = 0, y = 1, w = largeur, h = H - 2 } }
+    end
     for _, el in ipairs(elements) do cv[#cv + 1] = el end
     local img = cv:imageFromCanvas()
     cv:delete()

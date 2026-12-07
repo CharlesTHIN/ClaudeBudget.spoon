@@ -35,7 +35,12 @@ return function(CONF)
       conclure(nil, "")
       return nil
     end
-    delai = hs.timer.doAfter(CONF.delaiReleve, function() conclure(nil, "") end)
+    -- Délai dépassé, sauf si la commande est déjà terminée : sa fonction de fin est alors en attente (Hammerspoon
+    -- bloqué plus longtemps que le délai, par exemple pendant un chargement lent de init.lua) et conclura elle-même
+    delai = hs.timer.doAfter(CONF.delaiReleve, function()
+      if tache and not tache:isRunning() then return end
+      conclure(nil, "")
+    end)
     return tache
   end
 
@@ -84,6 +89,7 @@ return function(CONF)
     end
     tache:setInput(REQUETES)
     delai = hs.timer.doAfter(CONF.delaiReleve, function()
+      if tache and not tache:isRunning() then return end   -- terminée : sa fonction de fin conclura (voir plus haut)
       conclure(nil, "pas de réponse de Claude Code en " .. CONF.delaiReleve .. " s")
     end)
     return tache

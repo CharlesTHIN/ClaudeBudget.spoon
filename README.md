@@ -13,6 +13,8 @@ Spoon Hammerspoon : suivi de la consommation Claude dans la barre des menus.
 - Barres ou cercles, concentriques (éventuellement inversés) ou non, valeurs affichées ou non, icône Claude
   affichée ou non (l'icône de l'organisation reste), logos blancs ou colorisés (Claude sur fond orangé ; logos
   d'organisation en couleur : `pixid-embleme.svg`, `akvize-a-orange.svg` dans `icones/`).
+- Couleurs selon la barre des menus (apparence sombre ou claire) ; option « Fond sombre » (pastille) pour rester
+  lisible sur un fond d'écran de luminance moyenne ou sur l'écran inactif.
 - Relevé via Claude Code (`get_usage`, sans appel au modèle), toutes les 60 s par compte, décalés entre comptes.
 - Journée de travail jusqu'à 19 h, lundi au vendredi, jours fériés français exclus ; elle commence à la première
   action de l'utilisateur (clavier, souris, trackpad) à partir de 6 h, ou à 8 h 30 pour les jours non observés.

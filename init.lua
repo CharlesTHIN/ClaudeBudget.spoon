@@ -31,6 +31,9 @@
 ---   v2.3  option « Logos colorisés » (Claude sur fond orangé, logos d'organisation en couleur) ; préférences
 ---         rangées en deux groupes : jauges et montants, logos ; parties noires des logos colorisés en blanc
 ---         quand l'apparence est sombre.
+---   v2.4  couleurs selon la barre des menus : palette claire et logos blancs si l'apparence est sombre, palette
+---         foncée et logos noirs sinon ; option « Fond sombre » (pastille noire, palette claire) pour les fonds
+---         d'écran de luminance moyenne et l'écran inactif atténué par macOS.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -39,7 +42,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.3"
+obj.version = "2.4"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -153,7 +156,7 @@ function obj:_icones(specs)
   local l = {}
   for _, sp in ipairs(specs) do
     while sp do
-      local cle = sp.fichier .. ":" .. (sp.mode or "silhouette") .. (sp.noirEnBlanc and ":blanc" or "")
+      local cle = sp.fichier .. ":" .. (sp.mode or "silhouette") .. (sp.noirEnBlanc and ":blanc" or "") .. (sp.noir and ":noir" or "")
       if self.cacheIcones[cle] == nil then
         local images, illisibles = self.chargeurIcones.charger(DOSSIER .. "icones/", { sp })
         self.cacheIcones[cle] = images[1] or false
@@ -251,19 +254,22 @@ function obj:maj(c)
   -- Icônes : Claude (facultative, préférence « Afficher l'icône Claude »), puis celle de l'organisation
   local noms = {}
   local couleur = c.prefs.logosCouleur
+  -- Barre sombre : apparence sombre de macOS, ou pastille « Fond sombre » ; décide de la palette et des logos.
+  -- Suivi du changement d'apparence au redessin suivant (30 s au plus).
+  local sombre = c.prefs.fondSombre or hs.host.interfaceStyle() == "Dark"
   if c.prefs.iconeClaude then
     noms[#noms + 1] = couleur and { fichier = self.config.iconeClaude, mode = "tuile", couleur = self.config.couleurClaude }
-                              or { fichier = self.config.iconeClaude }
+                              or { fichier = self.config.iconeClaude, noir = not sombre }
   end
   if c.icone then
     -- Logo colorisé : parties noires en blanc quand l'apparence est sombre (barre des menus sombre), sinon noires ;
     -- suivi automatique du changement d'apparence (clé de cache différente, redessin toutes les 30 s)
     noms[#noms + 1] = (couleur and c.iconeCouleur)
-      and { fichier = c.iconeCouleur, mode = "original", noirEnBlanc = hs.host.interfaceStyle() == "Dark", repli = { fichier = c.icone } }
-      or { fichier = c.icone }
+      and { fichier = c.iconeCouleur, mode = "original", noirEnBlanc = sombre, repli = { fichier = c.icone, noir = not sombre } }
+      or { fichier = c.icone, noir = not sombre }
   end
   local icones = self:_icones(noms)
-  local ok, img = pcall(self.dessin.image, self.modes[c.nomMode].fenetres(self:_etat(c)), c.prefs, icones)
+  local ok, img = pcall(self.dessin.image, self.modes[c.nomMode].fenetres(self:_etat(c)), c.prefs, icones, sombre)
   if ok and img then
     c.barre:setIcon(img, false)
     c.barre:setTitle("")

@@ -36,6 +36,8 @@ function MN.construire(lignes, actions, prefs, erreur, noms)
     { title = "        Cercles inversés (" .. noms.fenetreCourte .. " à l'extérieur)", checked = prefs.inverse,
       disabled = prefs.forme ~= "cercles" or not prefs.concentriques, fn = actions.choisir("inverse", not prefs.inverse) },
     { title = "    Afficher les " .. noms.valeurs, checked = prefs.montants, fn = actions.choisir("montants", not prefs.montants) },
+    { title = "    Fond sombre (fond d'écran clair ou écran inactif)", checked = prefs.fondSombre,
+      fn = actions.choisir("fondSombre", not prefs.fondSombre) },
     { title = "-" },
     titre("Logos"),
     { title = "    Afficher l'icône Claude", checked = prefs.iconeClaude, fn = actions.choisir("iconeClaude", not prefs.iconeClaude) },
