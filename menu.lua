@@ -31,6 +31,7 @@ function MN.construire(lignes, actions, prefs, erreur, noms)
     titre("Jauges et " .. noms.valeurs),
     { title = "    Jauges en barres", checked = prefs.forme == "barres", fn = actions.choisir("forme", "barres") },
     { title = "    Jauges en cercles", checked = prefs.forme == "cercles", fn = actions.choisir("forme", "cercles") },
+    { title = "    Jauges en étoiles Claude (essai)", checked = prefs.forme == "etoiles", fn = actions.choisir("forme", "etoiles") },
     { title = "        Cercles concentriques", checked = prefs.concentriques, disabled = prefs.forme ~= "cercles",
       fn = actions.choisir("concentriques", not prefs.concentriques) },
     { title = "        Cercles inversés (" .. noms.fenetreCourte .. " à l'extérieur)", checked = prefs.inverse,

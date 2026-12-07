@@ -41,6 +41,7 @@
 ---         v2.4.4 : montants dans la plus grande police possible (1 point des bords et entre les lignes) ;
 ---         cercles au contact des bords (rayon 9,75, et 5,75 à l'intérieur).
 ---   v2.5  préférence « Montants en pourcentage » (Entreprise) : « 12% » au lieu de « 23,4/200 », entiers comme en Team.
+---   v2.6  essai : jauges en « étoiles Claude » (deux cadrans côte à côte, secteur coloré dans l'étoile, rayon blanc).
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -49,7 +50,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.5"
+obj.version = "2.6"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -278,7 +279,8 @@ function obj:maj(c)
       or { fichier = c.icone, noir = not sombre }
   end
   local icones = self:_icones(noms)
-  local ok, img = pcall(self.dessin.image, self.modes[c.nomMode].fenetres(self:_etat(c)), c.prefs, icones, sombre)
+  local etoile = self:_icones({ { fichier = self.config.iconeClaude } })[1]   -- masque des jauges « étoiles »
+  local ok, img = pcall(self.dessin.image, self.modes[c.nomMode].fenetres(self:_etat(c)), c.prefs, icones, sombre, etoile)
   if ok and img then
     c.barre:setIcon(img, false)
     c.barre:setTitle("")

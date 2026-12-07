@@ -1,6 +1,9 @@
 -- Rendu de l'élément de la barre des menus : icônes, jauges (barres ou cercles), montants.
 -- Image unique dessinée avec hs.canvas puis posée comme icône (non « template » : couleurs conservées).
 -- Montants : police calculée pour remplir la hauteur, à 1 point des bords et entre les lignes.
+-- Étoiles (essai) : deux étoiles Claude côte à côte (longue à gauche) servant de cadrans : la part de l'étoile comprise
+-- dans le secteur angulaire consommé (départ à midi, sens horaire) prend la couleur d'état, le reste est invisible ;
+-- repère = rayon blanc. Rendu : étoile, effacement de la part non consommée, couleur sur le reste, puis rayon.
 -- Barres : fenêtre longue en haut, courte en bas. Cercles concentriques : longue à l'extérieur, courte à
 -- l'intérieur (inversé en option) ; sinon côte à côte (longue à gauche). Montants à droite sur deux lignes (longue en haut).
 -- Toute consommation non nulle reste visible (largeur ou arc minimal) ; gris = relevé périmé ou absent.
@@ -18,8 +21,8 @@ return function(CONF)
                    gris = { white = 0.45 }, piste = { white = 0, alpha = 0.2 }, repere = { white = 0 } }
 
   -- F : { fenetreLongue, fenetreCourte } (voir modes/*.fenetres) ; prefs : préférences d'affichage ; icones : images ;
-  -- sombre : barre des menus (ou pastille) sombre
-  function D.image(F, prefs, icones, sombre)
+  -- sombre : barre des menus (ou pastille) sombre ; etoile : silhouette de l'étoile Claude (masque des cadrans « étoiles »)
+  function D.image(F, prefs, icones, sombre, etoile)
     local COULEURS = sombre and CLAIRE or FONCEE
     local pastille = prefs.fondSombre
     local marge = pastille and 4 or 0   -- espace intérieur de la pastille, à gauche et à droite
@@ -51,7 +54,42 @@ return function(CONF)
         frame = { x = x, y = (H - cote) / 2, w = cote, h = cote } }
       x = x + cote + ecart
     end
-    if prefs.forme == "cercles" then
+    if prefs.forme == "etoiles" and etoile then
+      -- Cadran « étoile » de côté H, dessiné à part (le masque s'applique à tout son canevas), puis posé comme image
+      local function cadran(l)
+        local c = H / 2
+        local cv = hs.canvas.new({ x = 0, y = 0, w = H, h = H })
+        local f = math.max(0, math.min(1, l.remplissage))
+        if l.remplissage > 0 then f = math.max(f, 0.04) end   -- toujours visible dès qu'il y a une consommation
+        local col = COULEURS[l.couleur]
+        -- La règle de composition n'est pas appliquée aux images (constaté) : l'étoile est donc dessinée d'abord, puis
+        -- la part non consommée en est effacée (secteur complémentaire en « destinationOut »), puis la part restante
+        -- est repeinte de la couleur d'état (« sourceAtop » : seulement là où l'étoile subsiste)
+        if f > 0 then
+          cv[#cv + 1] = { type = "image", image = etoile, imageScaling = "scaleProportionally",
+            frame = { x = 0, y = 0, w = H, h = H } }
+          if f < 1 then
+            cv[#cv + 1] = { type = "arc", action = "fill", arcRadii = true, fillColor = { white = 0 },
+              center = { x = c, y = c }, radius = H, startAngle = 360 * f, endAngle = 360, compositeRule = "destinationOut" }
+          end
+          cv[#cv + 1] = { type = "rectangle", action = "fill", fillColor = col, frame = { x = 0, y = 0, w = H, h = H },
+            compositeRule = "sourceAtop" }
+        end
+        if l.repere then
+          local a = 2 * math.pi * math.max(0, math.min(1, l.repere))
+          cv[#cv + 1] = { type = "segments", action = "stroke", strokeColor = COULEURS.repere, strokeWidth = 1,
+            coordinates = { { x = c, y = c }, { x = c + c * math.sin(a), y = c - c * math.cos(a) } } }
+        end
+        local img = cv:imageFromCanvas()
+        cv:delete()
+        return img
+      end
+      for i, l in ipairs(L) do
+        elements[#elements + 1] = { type = "image", image = cadran(l), imageScaling = "scaleProportionally",
+          frame = { x = x + (i - 1) * (H + 2), y = 0, w = H, h = H } }
+      end
+      x = x + 2 * H + 2
+    elseif prefs.forme == "cercles" then
       -- Fenêtre longue = anneau extérieur (ou de gauche), courte = intérieur (ou de droite) ; départ à midi, sens horaire
       local function anneau(l, cx, cy, r)
         local col = COULEURS[l.couleur]
