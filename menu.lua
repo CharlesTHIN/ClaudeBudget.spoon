@@ -27,7 +27,7 @@ function MN.construire(lignes, actions, prefs, erreur, noms)
   items[#items + 1] = { title = "-" }
   -- Préférences en deux groupes, chacun sous un intitulé non cliquable : jauges et montants, puis logos
   local function titre(t) return { title = t, disabled = true } end
-  items[#items + 1] = { title = "Préférences", menu = {
+  local sousMenu = {
     titre("Jauges et " .. noms.valeurs),
     { title = "    Jauges en barres", checked = prefs.forme == "barres", fn = actions.choisir("forme", "barres") },
     { title = "    Jauges en cercles", checked = prefs.forme == "cercles", fn = actions.choisir("forme", "cercles") },
@@ -36,13 +36,28 @@ function MN.construire(lignes, actions, prefs, erreur, noms)
     { title = "        Cercles inversés (" .. noms.fenetreCourte .. " à l'extérieur)", checked = prefs.inverse,
       disabled = prefs.forme ~= "cercles" or not prefs.concentriques, fn = actions.choisir("inverse", not prefs.inverse) },
     { title = "    Afficher les " .. noms.valeurs, checked = prefs.montants, fn = actions.choisir("montants", not prefs.montants) },
+    { title = "    Barre des menus sombre", checked = prefs.barre ~= "claire", disabled = prefs.fondSombre,
+      fn = actions.choisir("barre", "sombre") },
+    { title = "    Barre des menus claire", checked = prefs.barre == "claire" and not prefs.fondSombre, disabled = prefs.fondSombre,
+      fn = actions.choisir("barre", "claire") },
     { title = "    Fond sombre (fond d'écran clair ou écran inactif)", checked = prefs.fondSombre,
       fn = actions.choisir("fondSombre", not prefs.fondSombre) },
     { title = "-" },
     titre("Logos"),
     { title = "    Afficher l'icône Claude", checked = prefs.iconeClaude, fn = actions.choisir("iconeClaude", not prefs.iconeClaude) },
     { title = "    Logos colorisés", checked = prefs.logosCouleur, fn = actions.choisir("logosCouleur", not prefs.logosCouleur) },
-  } }
+  }
+  -- Entreprise : montants en pourcentage (« 12% » au lieu de « 23,4/200 »), juste sous « Afficher les montants »
+  if noms.enPourcentage then
+    for n, it in ipairs(sousMenu) do
+      if it.title == "    Afficher les " .. noms.valeurs then
+        table.insert(sousMenu, n + 1, { title = "        Montants en pourcentage", checked = prefs.pourcentages,
+          disabled = not prefs.montants, fn = actions.choisir("pourcentages", not prefs.pourcentages) })
+        break
+      end
+    end
+  end
+  items[#items + 1] = { title = "Préférences", menu = sousMenu }
   items[#items + 1] = { title = "Vérifier l'installation", fn = actions.verifier }
   return items
 end

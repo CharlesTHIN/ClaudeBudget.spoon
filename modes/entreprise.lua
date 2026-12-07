@@ -23,7 +23,7 @@ return function(CONF, calendrier, fenetres, format)
   local E = {}
 
   E.LIBELLE = "Entreprise"
-  E.NOMS = { fenetreLongue = "mois", fenetreCourte = "jour", valeurs = "montants" }
+  E.NOMS = { fenetreLongue = "mois", fenetreCourte = "jour", valeurs = "montants", enPourcentage = true }
 
   local function montant(x)  -- { amount_minor, exponent } → dollars
     return x and x.amount_minor and x.amount_minor / 10 ^ (x.exponent or 2)
@@ -77,7 +77,8 @@ return function(CONF, calendrier, fenetres, format)
              perime = (t - s.ts) > 3 * intervalleReleve }
   end
 
-  -- Fenêtres { fenetreLongue, fenetreCourte } : texte, remplissage, repere, seuilRouge, margeAbsolue, couleur
+  -- Fenêtres { fenetreLongue, fenetreCourte } : texte (« 23,4/200 »), textePourcent (« 12% », préférence
+  -- « Montants en pourcentage »), remplissage, repere, seuilRouge, margeAbsolue, couleur
   -- Repère et couleur sont calculés une seule fois ici, à partir des mêmes valeurs.
   function E.fenetres(e)
     if not e then
@@ -88,6 +89,7 @@ return function(CONF, calendrier, fenetres, format)
     local total = math.max(c.total, 1)
     local repereMois = (c.ecoules + c.frac) / total
     local longue = { texte = format.nombre(s.used) .. "/" .. format.nombre(s.limite),
+                     textePourcent = format.pourcent(100 * s.used / s.limite),
                      remplissage = s.used / s.limite, repere = repereMois,
                      seuilRouge = repereMois + math.max(repereMois * CONF.seuilRougePct, 1 / total) }
     longue.couleur = fenetres.couleur(longue)
@@ -95,6 +97,7 @@ return function(CONF, calendrier, fenetres, format)
     if c.ouvre then
       local budget, conso = e.plafond - s.debutJour, s.used - s.debutJour
       courte = { texte = format.nombre(conso) .. "/" .. format.nombre(budget),
+                 textePourcent = budget > 0 and format.pourcent(100 * conso / budget) or "–",
                  remplissage = budget > 0 and conso / budget or (conso > 0 and math.huge or 0),
                  repere = c.frac, seuilRouge = 1, margeAbsolue = CONF.margeVert,
                  conso = conso, budget = budget }

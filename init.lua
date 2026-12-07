@@ -33,7 +33,14 @@
 ---         quand l'apparence est sombre.
 ---   v2.4  couleurs selon la barre des menus : palette claire et logos blancs si l'apparence est sombre, palette
 ---         foncée et logos noirs sinon ; option « Fond sombre » (pastille noire, palette claire) pour les fonds
----         d'écran de luminance moyenne et l'écran inactif atténué par macOS.
+---         d'écran de luminance moyenne et l'écran inactif atténué par macOS ;
+---         v2.4.1 : préférence « Barre des menus sombre / claire » au lieu de l'apparence de macOS (la barre suit
+---         aussi le fond d'écran, et la même image s'affiche sur toutes les barres) ; marges de la pastille ;
+---         v2.4.2 : décodage JSON protégé, délai de garde ignoré si la commande est déjà terminée ;
+---         v2.4.3 : contenu de la v2.4.1 (absent du commit v2.4.2) ;
+---         v2.4.4 : montants dans la plus grande police possible (1 point des bords et entre les lignes) ;
+---         cercles au contact des bords (rayon 9,75, et 5,75 à l'intérieur).
+---   v2.5  préférence « Montants en pourcentage » (Entreprise) : « 12% » au lieu de « 23,4/200 », entiers comme en Team.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -42,7 +49,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.4"
+obj.version = "2.5"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -71,7 +78,8 @@ obj.config = {
   margeVert        = 0.03,    -- vert jusqu'à +3 % au-dessus du rythme attendu
   seuilRougePct    = 0.20,    -- rouge au-delà de +20 % du repère ou d'une part normale (le plus grand)
   largeurJauge     = 34,      -- points
-  policeChiffres   = { name = "Menlo", size = 9 },
+  policeChiffres   = { name = "Menlo" },          -- taille calculée (dessin.lua) ; proportions supposées de Menlo
+  margeChiffres    = 1,                           -- points : au-dessus, entre et sous les deux lignes de montants
   claude           = "$HOME/.local/bin/claude",   -- Claude Code (développé par le shell de connexion)
   iconeClaude      = "claude-etoile.png",         -- dans le dossier icones/ du Spoon
   couleurClaude    = { hex = "#D97757" },         -- fond orangé du logo Claude colorisé
@@ -254,9 +262,10 @@ function obj:maj(c)
   -- Icônes : Claude (facultative, préférence « Afficher l'icône Claude »), puis celle de l'organisation
   local noms = {}
   local couleur = c.prefs.logosCouleur
-  -- Barre sombre : apparence sombre de macOS, ou pastille « Fond sombre » ; décide de la palette et des logos.
-  -- Suivi du changement d'apparence au redessin suivant (30 s au plus).
-  local sombre = c.prefs.fondSombre or hs.host.interfaceStyle() == "Dark"
+  -- Barre sombre : préférence « Barre des menus » (sombre par défaut), ou pastille « Fond sombre » ; décide de la
+  -- palette et des logos. L'apparence de macOS n'est pas un indice fiable : sous macOS 26, la barre suit aussi le
+  -- fond d'écran, et la même image s'affiche sur les barres de tous les écrans.
+  local sombre = c.prefs.fondSombre or c.prefs.barre ~= "claire"
   if c.prefs.iconeClaude then
     noms[#noms + 1] = couleur and { fichier = self.config.iconeClaude, mode = "tuile", couleur = self.config.couleurClaude }
                               or { fichier = self.config.iconeClaude, noir = not sombre }
