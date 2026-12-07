@@ -16,8 +16,9 @@ local function ligne(items, t, etatCouleur)
 end
 
 -- lignes : { { texte, couleur éventuelle }, … } ; actions : { actualiser, ouvrir, choisir(cle, valeur), verifier } ;
--- prefs : préférences du compte ; erreur : dernier échec de relevé éventuel ; noms : libellés du mode
-function MN.construire(lignes, actions, prefs, erreur, noms)
+-- prefs : préférences du compte ; erreur : dernier échec de relevé éventuel ; noms : libellés du mode ;
+-- pos : position effective des montants
+function MN.construire(lignes, actions, prefs, erreur, noms, pos)
   local items = {}
   for _, l in ipairs(lignes) do ligne(items, l[1], l[2]) end
   if erreur then ligne(items, "Dernier relevé en échec : " .. erreur, "rouge") end
@@ -25,39 +26,48 @@ function MN.construire(lignes, actions, prefs, erreur, noms)
   items[#items + 1] = { title = "Actualiser maintenant", fn = actions.actualiser }
   items[#items + 1] = { title = "Ouvrir Claude › Utilisation", fn = actions.ouvrir }
   items[#items + 1] = { title = "-" }
-  -- Préférences en deux groupes, chacun sous un intitulé non cliquable : jauges et montants, puis logos
+  -- Préférences en quatre groupes, chacun sous un intitulé non cliquable et séparés par des traits : jauges, montants,
+  -- barre des menus, logos. Une sous-option est décalée sous l'option dont elle dépend, et grisée quand celle-ci
+  -- n'est pas choisie. pos : position effective des montants (preferences.positionMontants).
   local function titre(t) return { title = t, disabled = true } end
+  local function choix(t, actif, cle, valeur, grise)
+    return { title = t, checked = actif, disabled = grise, fn = actions.choisir(cle, valeur) }
+  end
+  local f, sansMontants = prefs.forme or "barres", not prefs.montants
   local sousMenu = {
-    titre("Jauges et " .. noms.valeurs),
-    { title = "    Jauges en barres", checked = prefs.forme == "barres", fn = actions.choisir("forme", "barres") },
-    { title = "    Jauges en cercles", checked = prefs.forme == "cercles", fn = actions.choisir("forme", "cercles") },
-    { title = "    Jauges en étoiles Claude (essai)", checked = prefs.forme == "etoiles", fn = actions.choisir("forme", "etoiles") },
-    { title = "        Cercles concentriques", checked = prefs.concentriques, disabled = prefs.forme ~= "cercles",
-      fn = actions.choisir("concentriques", not prefs.concentriques) },
-    { title = "        Cercles inversés (" .. noms.fenetreCourte .. " à l'extérieur)", checked = prefs.inverse,
-      disabled = prefs.forme ~= "cercles" or not prefs.concentriques, fn = actions.choisir("inverse", not prefs.inverse) },
-    { title = "    Afficher les " .. noms.valeurs, checked = prefs.montants, fn = actions.choisir("montants", not prefs.montants) },
-    { title = "    Barre des menus sombre", checked = prefs.barre ~= "claire", disabled = prefs.fondSombre,
-      fn = actions.choisir("barre", "sombre") },
-    { title = "    Barre des menus claire", checked = prefs.barre == "claire" and not prefs.fondSombre, disabled = prefs.fondSombre,
-      fn = actions.choisir("barre", "claire") },
-    { title = "    Fond sombre (fond d'écran clair ou écran inactif)", checked = prefs.fondSombre,
-      fn = actions.choisir("fondSombre", not prefs.fondSombre) },
+    titre("Jauges"),
+    choix("    Barres", f == "barres", "forme", "barres"),
+    choix("        Superposées", prefs.barresSuperposees ~= false, "barresSuperposees", prefs.barresSuperposees == false,
+      f ~= "barres"),
+    choix("    Cercles", f == "cercles", "forme", "cercles"),
+    choix("        Concentriques", prefs.concentriques, "concentriques", not prefs.concentriques, f ~= "cercles"),
+    choix("        Inversés (" .. noms.fenetreCourte .. " à l'extérieur)", prefs.inverse, "inverse", not prefs.inverse,
+      f ~= "cercles" or not prefs.concentriques),
+    choix("    Étoiles Claude", f == "etoiles", "forme", "etoiles"),
+    { title = "-" },
+    titre("Montants"),
+    choix("    Afficher les montants", prefs.montants, "montants", not prefs.montants),
+    -- Entreprise : au choix (« 12% » au lieu de « 23,4/200 ») ; Team : toujours en pourcentage (case cochée, grisée)
+    noms.enPourcentage
+      and choix("        En pourcentage", prefs.pourcentages, "pourcentages", not prefs.pourcentages, sansMontants)
+      or { title = "        En pourcentage", checked = true, disabled = true },
+  }
+  for _, e in ipairs({
+    choix("        À droite des jauges", pos == "droite", "positionMontants", "droite", sansMontants),
+    choix("        Sous les jauges", pos == "dessous", "positionMontants", "dessous", sansMontants),
+    choix("        Dans les cercles (cercles non concentriques)", pos == "dedans", "positionMontants", "dedans",
+      sansMontants or f ~= "cercles" or prefs.concentriques),
+    { title = "-" },
+    titre("Barre des menus"),
+    choix("    Sombre", prefs.barre ~= "claire" and not prefs.fondSombre, "barre", "sombre", prefs.fondSombre),
+    choix("    Claire", prefs.barre == "claire" and not prefs.fondSombre, "barre", "claire", prefs.fondSombre),
+    choix("    Pastille sombre derrière l'élément (fond d'écran clair, écran inactif)", prefs.fondSombre, "fondSombre",
+      not prefs.fondSombre),
     { title = "-" },
     titre("Logos"),
-    { title = "    Afficher l'icône Claude", checked = prefs.iconeClaude, fn = actions.choisir("iconeClaude", not prefs.iconeClaude) },
-    { title = "    Logos colorisés", checked = prefs.logosCouleur, fn = actions.choisir("logosCouleur", not prefs.logosCouleur) },
-  }
-  -- Entreprise : montants en pourcentage (« 12% » au lieu de « 23,4/200 »), juste sous « Afficher les montants »
-  if noms.enPourcentage then
-    for n, it in ipairs(sousMenu) do
-      if it.title == "    Afficher les " .. noms.valeurs then
-        table.insert(sousMenu, n + 1, { title = "        Montants en pourcentage", checked = prefs.pourcentages,
-          disabled = not prefs.montants, fn = actions.choisir("pourcentages", not prefs.pourcentages) })
-        break
-      end
-    end
-  end
+    choix("    Afficher l'icône Claude", prefs.iconeClaude, "iconeClaude", not prefs.iconeClaude),
+    choix("    Logos colorisés", prefs.logosCouleur, "logosCouleur", not prefs.logosCouleur),
+  }) do sousMenu[#sousMenu + 1] = e end
   items[#items + 1] = { title = "Préférences", menu = sousMenu }
   items[#items + 1] = { title = "Vérifier l'installation", fn = actions.verifier }
   return items
