@@ -3,7 +3,8 @@
 --
 -- Jauges (fenêtre longue d'abord : en haut, à l'extérieur ou à gauche) :
 --   barres : superposées (une seule jauge à deux barres) ou côte à côte ;
---   cercles : concentriques (inversés en option : fenêtre courte à l'extérieur) ou côte à côte ;
+--   cercles : concentriques (inversés en option : fenêtre courte à l'extérieur) ou côte à côte (fenêtre courte en
+--     plus petit cercle en option, CONF.rapportPetitCercle de la hauteur, centré verticalement) ;
 --   étoiles Claude : deux cadrans côte à côte ; la part de l'étoile comprise dans le secteur consommé (départ à midi,
 --     sens horaire) prend la couleur d'état, le reste est transparent ; repère = rayon blanc. Rendu : étoile,
 --     effacement de la part non consommée (« destinationOut »), couleur sur le reste (« sourceAtop ») ; la règle de
@@ -53,6 +54,13 @@ return function(CONF)
     local elements = {}
 
     local function texte(l) return (prefs.pourcentages and l.textePourcent) or l.texte end
+    -- Côté de la jauge i parmi des cercles côte à côte de côté g : fenêtre courte réduite si l'option est cochée
+    local function coteCercle(i, g)
+      if forme == "cercles" and not unique and i == 2 and prefs.petitCercle ~= false then
+        return quart(g * (CONF.rapportPetitCercle or 0.8))
+      end
+      return g
+    end
     local function largeurTexte(t, taille) return hs.drawing.getTextDrawingSize(t, { font = police, size = taille }).w end
     local function style(t, couleur, taille) return hs.styledtext.new(t, { font = { name = police, size = taille }, color = couleur }) end
 
@@ -173,9 +181,10 @@ return function(CONF)
       local yTexte = m + g + m
       local function colonne(i, st, wTexte)
         -- largeur de la jauge, sans la dessiner, pour centrer jauge et texte dans la même colonne
-        local wJauge = (forme == "barres") and CONF.largeurJauge or g
+        local gi = coteCercle(i, g)
+        local wJauge = (forme == "barres") and CONF.largeurJauge or gi
         local w = math.max(wJauge, wTexte)
-        jauge(i, x + (w - wJauge) / 2, m, g)
+        jauge(i, x + (w - wJauge) / 2, m + (g - gi) / 2, gi)
         ecrire(st, x, yTexte, taille, w, true)
         x = x + w
       end
@@ -193,15 +202,23 @@ return function(CONF)
       -- Montants dans les cercles côte à côte : police ajustée à la largeur intérieure, avec au moins 1,5 point
       -- d'espace de chaque côté entre le texte et le cercle (≈ 14 points)
       local interieur = H - 2 * TRAIT - 3
-      local taille = deuxLignes
-      for _, l in ipairs(L) do
-        taille = math.min(taille, quart(deuxLignes * interieur / largeurTexte(texte(l), deuxLignes)))
+      -- (petit cercle : police propre, ajustée à sa propre largeur intérieure)
+      local function tailleDans(gi, liste)
+        local t = deuxLignes
+        for _, l in ipairs(liste) do
+          t = math.min(t, quart(deuxLignes * (interieur - (H - gi)) / largeurTexte(texte(l), deuxLignes)))
+        end
+        return t
       end
+      local petit = coteCercle(2, H) < H
+      local tailleGrand = petit and tailleDans(H, { L[1] }) or tailleDans(H, L)
       for i, l in ipairs(L) do
         if i == 2 then x = x + 1 end
-        jauge(i, x, 0, H)
-        ecrire(style(texte(l), COULEURS[l.couleur], taille), x, H / 2 - CHIFFRE * taille / 2, taille, H, true)
-        x = x + H
+        local gi = coteCercle(i, H)
+        local taille = (i == 2 and petit) and tailleDans(gi, { l }) or tailleGrand
+        jauge(i, x, (H - gi) / 2, gi)
+        ecrire(style(texte(l), COULEURS[l.couleur], taille), x, H / 2 - CHIFFRE * taille / 2, taille, gi, true)
+        x = x + gi
       end
     elseif forme == "barres" and not unique then
       -- Barres côte à côte : chaque montant (une ligne, centrée) suit directement sa barre
@@ -222,7 +239,8 @@ return function(CONF)
       else
         for i = 1, 2 do
           if i == 2 then x = x + (forme == "etoiles" and 2 or 1) end
-          x = x + jauge(i, x, 0, H)
+          local gi = coteCercle(i, H)
+          x = x + jauge(i, x, (H - gi) / 2, gi)
         end
       end
       if pos == "droite" then

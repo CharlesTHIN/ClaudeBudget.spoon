@@ -2,7 +2,8 @@
 -- Fichier JSON hors du Spoon (~/.config/claude-budget/preferences.json) : propre à l'utilisateur,
 -- versionnable avec chezmoi si on veut les partager entre ordis.
 -- Structure : { comptes = { [identifiant d'organisation] = { organisation, forme, concentriques, inverse, montants,
---   iconeClaude, logosCouleur, fondSombre, barre, pourcentages, barresSuperposees, positionMontants } } }.
+--   iconeClaude, logosCouleur, fondSombre, barre, pourcentages, barresSuperposees, positionMontants,
+--   petitCercle } } }.
 -- Clés au premier niveau (format v1.x, un seul compte) : reprises comme valeurs par défaut de chaque compte.
 local P = {}
 
@@ -10,7 +11,7 @@ local DOSSIER = os.getenv("HOME") .. "/.config/claude-budget"
 local FICHIER = DOSSIER .. "/preferences.json"
 local DEFAUT = { forme = "barres", concentriques = true, inverse = false, montants = true, iconeClaude = true,
                  logosCouleur = false, fondSombre = false, barre = "sombre",
-                 pourcentages = false, barresSuperposees = true }
+                 pourcentages = false, barresSuperposees = true, petitCercle = true }
 -- forme : "barres", "cercles" ou "etoiles" ; positionMontants : "droite", "dessous", "dedans" ou absent (automatique :
 -- dans les cercles s'ils sont côte à côte, sinon à droite)
 
