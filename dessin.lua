@@ -3,8 +3,8 @@
 --
 -- Jauges (fenêtre longue d'abord : en haut, à l'extérieur ou à gauche) :
 --   barres : superposées (une seule jauge à deux barres) ou côte à côte ;
---   cercles : concentriques (inversés en option : fenêtre courte à l'extérieur) ou côte à côte (fenêtre courte en
---     plus petit cercle en option, CONF.rapportPetitCercle de la hauteur, centré verticalement) ;
+--   cercles : concentriques (inversés en option : fenêtre courte à l'extérieur) ou côte à côte (option « traits
+--     distincts » : trait épais CONF.traitEpais pour la fenêtre longue, fin CONF.traitFin pour la courte) ;
 --   étoiles Claude : deux cadrans côte à côte ; la part de l'étoile comprise dans le secteur consommé (départ à midi,
 --     sens horaire) prend la couleur d'état, le reste est transparent ; repère = rayon blanc. Rendu : étoile,
 --     effacement de la part non consommée (« destinationOut »), couleur sur le reste (« sourceAtop ») ; la règle de
@@ -54,12 +54,13 @@ return function(CONF)
     local elements = {}
 
     local function texte(l) return (prefs.pourcentages and l.textePourcent) or l.texte end
-    -- Côté de la jauge i parmi des cercles côte à côte de côté g : fenêtre courte réduite si l'option est cochée
-    local function coteCercle(i, g)
-      if forme == "cercles" and not unique and i == 2 and prefs.petitCercle ~= false then
-        return quart(g * (CONF.rapportPetitCercle or 0.8))
+    -- Épaisseur du trait du cercle i : cercles côte à côte avec l'option « traits distincts », épais pour la fenêtre
+    -- longue et fin pour la courte ; sinon TRAIT (2,5)
+    local function trait(i)
+      if forme == "cercles" and not unique and i and prefs.traitsDistincts ~= false then
+        return i == 1 and (CONF.traitEpais or 3.5) or (CONF.traitFin or 1.5)
       end
-      return g
+      return TRAIT
     end
     local function largeurTexte(t, taille) return hs.drawing.getTextDrawingSize(t, { font = police, size = taille }).w end
     local function style(t, couleur, taille) return hs.styledtext.new(t, { font = { name = police, size = taille }, color = couleur }) end
@@ -88,15 +89,16 @@ return function(CONF)
       end
     end
 
-    -- Anneau de rayon r centré en cx, cy ; départ à midi, sens horaire
-    local function anneau(l, cx, cy, r)
-      elements[#elements + 1] = { type = "circle", action = "stroke", strokeColor = COULEURS.piste, strokeWidth = TRAIT,
+    -- Anneau de rayon r et de trait t (TRAIT par défaut) centré en cx, cy ; départ à midi, sens horaire
+    local function anneau(l, cx, cy, r, t)
+      t = t or TRAIT
+      elements[#elements + 1] = { type = "circle", action = "stroke", strokeColor = COULEURS.piste, strokeWidth = t,
         center = { x = cx, y = cy }, radius = r }
       local f = math.max(0, math.min(1, l.remplissage))
       if l.remplissage > 0 then f = math.max(f, 0.04) end
       if f > 0 then
         elements[#elements + 1] = { type = "arc", action = "stroke", arcRadii = false, strokeColor = COULEURS[l.couleur],
-          strokeWidth = TRAIT, center = { x = cx, y = cy }, radius = r, startAngle = 0, endAngle = 360 * f }
+          strokeWidth = t, center = { x = cx, y = cy }, radius = r, startAngle = 0, endAngle = 360 * f }
       end
       if l.repere then
         local a = 2 * math.pi * math.max(0, math.min(1, l.repere))
@@ -150,7 +152,7 @@ return function(CONF)
       elseif forme == "cercles" then
         local rExt = g / 2 - TRAIT / 2
         if i then
-          anneau(L[i], x + g / 2, cy, rExt)
+          anneau(L[i], x + g / 2, cy, g / 2 - trait(i) / 2, trait(i))
         else
           local ext, int = L[1], L[2]
           if prefs.inverse then ext, int = L[2], L[1] end   -- option « cercles inversés »
@@ -181,10 +183,9 @@ return function(CONF)
       local yTexte = m + g + m
       local function colonne(i, st, wTexte)
         -- largeur de la jauge, sans la dessiner, pour centrer jauge et texte dans la même colonne
-        local gi = coteCercle(i, g)
-        local wJauge = (forme == "barres") and CONF.largeurJauge or gi
+        local wJauge = (forme == "barres") and CONF.largeurJauge or g
         local w = math.max(wJauge, wTexte)
-        jauge(i, x + (w - wJauge) / 2, m + (g - gi) / 2, gi)
+        jauge(i, x + (w - wJauge) / 2, m, g)
         ecrire(st, x, yTexte, taille, w, true)
         x = x + w
       end
@@ -199,26 +200,18 @@ return function(CONF)
         end
       end
     elseif pos == "dedans" and forme == "cercles" and not unique then
-      -- Montants dans les cercles côte à côte : police ajustée à la largeur intérieure, avec au moins 1,5 point
-      -- d'espace de chaque côté entre le texte et le cercle (≈ 14 points)
-      local interieur = H - 2 * TRAIT - 3
-      -- (petit cercle : police propre, ajustée à sa propre largeur intérieure)
-      local function tailleDans(gi, liste)
-        local t = deuxLignes
-        for _, l in ipairs(liste) do
-          t = math.min(t, quart(deuxLignes * (interieur - (H - gi)) / largeurTexte(texte(l), deuxLignes)))
-        end
-        return t
+      -- Montants dans les cercles côte à côte : police ajustée à la largeur intérieure de chaque cercle, avec au moins
+      -- 1,5 point d'espace de chaque côté entre le texte et le cercle ; même police pour les deux (la plus petite)
+      local taille = deuxLignes
+      for i, l in ipairs(L) do
+        local interieur = H - 2 * trait(i) - 3
+        taille = math.min(taille, quart(deuxLignes * interieur / largeurTexte(texte(l), deuxLignes)))
       end
-      local petit = coteCercle(2, H) < H
-      local tailleGrand = petit and tailleDans(H, { L[1] }) or tailleDans(H, L)
       for i, l in ipairs(L) do
         if i == 2 then x = x + 1 end
-        local gi = coteCercle(i, H)
-        local taille = (i == 2 and petit) and tailleDans(gi, { l }) or tailleGrand
-        jauge(i, x, (H - gi) / 2, gi)
-        ecrire(style(texte(l), COULEURS[l.couleur], taille), x, H / 2 - CHIFFRE * taille / 2, taille, gi, true)
-        x = x + gi
+        jauge(i, x, 0, H)
+        ecrire(style(texte(l), COULEURS[l.couleur], taille), x, H / 2 - CHIFFRE * taille / 2, taille, H, true)
+        x = x + H
       end
     elseif forme == "barres" and not unique then
       -- Barres côte à côte : chaque montant (une ligne, centrée) suit directement sa barre
@@ -239,8 +232,7 @@ return function(CONF)
       else
         for i = 1, 2 do
           if i == 2 then x = x + (forme == "etoiles" and 2 or 1) end
-          local gi = coteCercle(i, H)
-          x = x + jauge(i, x, (H - gi) / 2, gi)
+          x = x + jauge(i, x, 0, H)
         end
       end
       if pos == "droite" then

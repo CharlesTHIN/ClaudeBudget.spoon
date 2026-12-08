@@ -45,7 +45,9 @@
 ---   v2.7  barres superposées ou côte à côte ; montants à droite, sous les jauges ou dans les cercles côte à côte ;
 ---         préférences en quatre groupes (jauges, montants, barre des menus, logos) avec sous-options décalées ;
 ---         Team : « En pourcentage » toujours coché (grisé).
----   v2.8p cercles côte à côte : fenêtre courte en plus petit cercle (option, cochée par défaut ; rapportPetitCercle).
+---   v2.8p cercles côte à côte distingués : fenêtre courte en plus petit cercle (essai, abandonné : trop petit) ;
+---         v2.8.1p : traits distincts à la place (option, cochée par défaut) : épais (traitEpais) pour la fenêtre
+---         longue, fin (traitFin) pour la courte.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -54,7 +56,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.8p"
+obj.version = "2.8.1p"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -85,7 +87,8 @@ obj.config = {
   largeurJauge     = 34,      -- points
   policeChiffres   = { name = "Menlo" },          -- taille calculée (dessin.lua) ; proportions supposées de Menlo
   margeChiffres    = 1,                           -- points : au-dessus, entre et sous les deux lignes de montants
-  rapportPetitCercle = 0.8,                       -- côté du petit cercle (fenêtre courte, côte à côte) / hauteur
+  traitEpais       = 3.5,                         -- points : cercle de la fenêtre longue (côte à côte, traits distincts)
+  traitFin         = 1.5,                         -- points : cercle de la fenêtre courte (idem)
   claude           = "$HOME/.local/bin/claude",   -- Claude Code (développé par le shell de connexion)
   iconeClaude      = "claude-etoile.png",         -- dans le dossier icones/ du Spoon
   couleurClaude    = { hex = "#D97757" },         -- fond orangé du logo Claude colorisé
