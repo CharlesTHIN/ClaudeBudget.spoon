@@ -9,7 +9,7 @@
 --     effacement de la part non consommée (« destinationOut »), couleur sur le reste (« sourceAtop ») ; la règle de
 --     composition n'est pas appliquée aux images (constaté).
 -- Montants (position décidée par init.lua, voir preferences.positionMontants) :
---   « droite » : à droite des jauges, sur deux lignes ; barres côte à côte : chaque montant suit sa barre ;
+--   « droite » : à droite des jauges, sur deux lignes (fenêtre courte en haut) ; barres côte à côte : chaque montant suit sa barre ;
 --   « dessous » : sous les jauges (jauges réduites) ; une seule jauge (barres superposées, cercles concentriques) :
 --     les deux montants à la suite, séparés par une virgule ;
 --   « dedans » : dans les cercles côte à côte ;
@@ -227,8 +227,9 @@ return function(CONF)
       end
       if pos == "droite" then
         local w = math.max(largeurTexte(texte(L[1]), deuxLignes), largeurTexte(texte(L[2]), deuxLignes))
-        for i, l in ipairs(L) do
-          ecrire(style(texte(l), COULEURS[l.couleur], deuxLignes), x + 4, m + (i - 1) * (ENCRE * deuxLignes + m), deuxLignes, w)
+        -- Fenêtre courte en haut, fenêtre longue en bas
+        for ligne, l in ipairs({ L[2], L[1] }) do
+          ecrire(style(texte(l), COULEURS[l.couleur], deuxLignes), x + 4, m + (ligne - 1) * (ENCRE * deuxLignes + m), deuxLignes, w)
         end
         x = x + 4 + w + 2
       end
