@@ -84,7 +84,9 @@ return function(CONF, calendrier, fenetres, format)
     local x = s.session
     if x and x.fin and t < x.fin then
       local debut = x.fin - SESSION
-      local repere = math.max(0, math.min(1, (t - debut) / SESSION))
+      -- Repère : part écoulée de la session, pause déjeuner déduite (le repère s'arrête pendant la pause)
+      local duree = calendrier.horsPause(debut, x.fin)
+      local repere = duree > 0 and math.max(0, math.min(1, calendrier.horsPause(debut, t) / duree)) or 1
       courte = { texte = format.pourcent(x.pct), remplissage = x.pct / 100, repere = repere,
                  seuilRouge = seuil(repere, 1 / 5), margeAbsolue = CONF.margeVert, debut = debut, fin = x.fin }
       courte.couleur = fenetres.couleur(courte)

@@ -10,6 +10,9 @@
 -- CONF.heureDebut (8 h 30).
 -- Temps de travail entre deux instants (C.travail) : somme des heures de travail des jours ouvrés comprises
 -- entre les deux, pour les fenêtres glissantes du mode Team (semaine de 7 jours).
+-- Pause déjeuner (CONF.pause, { 12, 13 } par défaut ; nil = aucune) : aucune consommation prévue, donc retirée du
+-- temps de travail et de la fraction du jour (les repères n'avancent pas pendant la pause), ainsi que du temps
+-- écoulé des fenêtres de quelques heures (C.horsPause, session de 5 h du mode Team).
 return function(CONF)
   local C = {}
   local JOURS = { "dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam." }
@@ -73,9 +76,33 @@ return function(CONF)
     return l
   end
 
-  -- Durée d'une journée de travail, en secondes
-  -- Durée d'une journée de travail habituelle, en secondes
-  function C.dureeJour() return (CONF.heureFin - CONF.heureDebut) * 3600 end
+  -- Recouvrement (secondes) de l'intervalle [a, b] avec la pause déjeuner du jour j (table de os.date("*t"))
+  local function pauseDans(j, a, b)
+    if not CONF.pause then return 0 end
+    local p1 = aHeure(j.year, j.month, j.day, CONF.pause[1])
+    local p2 = aHeure(j.year, j.month, j.day, CONF.pause[2])
+    return math.max(0, math.min(b, p2) - math.max(a, p1))
+  end
+
+  -- Durée d'une journée de travail habituelle, pause déjeuner déduite, en secondes
+  function C.dureeJour()
+    local pause = CONF.pause and math.max(0, CONF.pause[2] - CONF.pause[1]) or 0
+    return (CONF.heureFin - CONF.heureDebut - pause) * 3600
+  end
+
+  -- Temps écoulé entre a et b, pause déjeuner de chaque jour traversé déduite (tous les jours : la pause est une
+  -- habitude horaire, indépendante du calendrier des jours ouvrés)
+  function C.horsPause(a, b)
+    if b <= a then return 0 end
+    local total, n, i = b - a, os.date("*t", a), 0
+    while true do
+      local j = os.date("*t", midi(n.year, n.month, n.day + i))
+      if aHeure(j.year, j.month, j.day, 0) >= b then break end
+      total = total - pauseDans(j, a, b)
+      i = i + 1
+    end
+    return total
+  end
 
   -- Temps de travail (secondes) entre les instants a et b : heures de travail des jours ouvrés, au prorata aux bornes
   function C.travail(a, b)
@@ -87,7 +114,8 @@ return function(CONF)
       if deb >= b then break end
       if C.estOuvre(j.year, j.month, j.day) then
         local fin = aHeure(j.year, j.month, j.day, CONF.heureFin)
-        total = total + math.max(0, math.min(fin, b) - math.max(deb, a))
+        local x, y = math.max(deb, a), math.min(fin, b)
+        if y > x then total = total + (y - x) - pauseDans(j, x, y) end
       end
       i = i + 1
     end
@@ -106,7 +134,8 @@ return function(CONF)
         c.ouvre = true
         c.deb = aHeure(n.year, n.month, d, heureDebut(n.year, n.month, d))
         c.fin = aHeure(n.year, n.month, d, CONF.heureFin)
-        c.frac = math.max(0, math.min(1, (t - c.deb) / (c.fin - c.deb)))
+        local duree = C.travail(c.deb, c.fin)   -- pause déjeuner déduite
+        c.frac = duree > 0 and math.max(0, math.min(1, C.travail(c.deb, math.max(c.deb, t)) / duree)) or 1
       else
         c.suivants[#c.suivants + 1] = d
       end

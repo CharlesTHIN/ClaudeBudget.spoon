@@ -51,6 +51,8 @@
 ---         connexion ouverte dans la surface du compte, code éventuel demandé, compte obtenu vérifié).
 ---   v2.7.4 reconnexion : adresse complète reçue de Claude Code par BROWSER (ouvrir-connexion.sh), l'adresse
 ---         affichée étant une forme courte entourée de codes de terminal (lien invalide en v2.7.3).
+---   v2.7.5 pause déjeuner (pause, 12 h à 13 h) : sans consommation prévue, retirée du temps de travail ; les
+---         repères (jour, mois, semaine, session de 5 h) n'avancent pas pendant la pause.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -59,7 +61,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.4"
+obj.version = "2.7.5"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -77,6 +79,7 @@ obj.config = {
   budgetParDefaut  = 200,     -- dollars (Entreprise), utilisé tant que Claude Code n'a pas renvoyé la limite
   heureDebut       = 8.5,     -- début habituel (heures décimales : 8.5 = 8 h 30) ; aujourd'hui : première action
   heureFin         = 19,
+  pause            = { 12, 13 },   -- pause déjeuner (heures décimales), sans consommation prévue ; nil = aucune
   heurePlancher    = 6,       -- actions ignorées avant cette heure (nuit) pour fixer le début de la journée
   seuilActivite    = 60,      -- secondes : une action dans ce délai avant une vérification compte comme activité
   feries           = true,    -- exclure les jours fériés français
