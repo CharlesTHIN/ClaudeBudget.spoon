@@ -53,6 +53,7 @@
 ---         affichée étant une forme courte entourée de codes de terminal (lien invalide en v2.7.3).
 ---   v2.7.5 pause déjeuner (pause, 12 h à 13 h) : sans consommation prévue, retirée du temps de travail ; les
 ---         repères (jour, mois, semaine, session de 5 h) n'avancent pas pendant la pause.
+---   v2.7.6 menu Entreprise : « Jours ouvrés restants : n / N » (N : jours ouvrés du mois).
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -61,7 +62,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.5"
+obj.version = "2.7.6"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"

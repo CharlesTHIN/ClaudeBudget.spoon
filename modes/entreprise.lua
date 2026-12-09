@@ -126,7 +126,7 @@ return function(CONF, calendrier, fenetres, format)
         local C = F.fenetreCourte
         L[#L + 1] = { "Depuis ce matin : " .. fr(C.conso, 2) .. " $ sur " .. fr(C.budget, 2) .. " $", etat(C) }
       end
-      L[#L + 1] = { "Jours ouvrés restants" .. (c.ouvre and " (aujourd'hui compris)" or "") .. " : " .. e.nRestants }
+      L[#L + 1] = { "Jours ouvrés restants" .. (c.ouvre and " (aujourd'hui compris)" or "") .. " : " .. e.nRestants .. " / " .. c.total }
     else
       L[#L + 1] = { "Plus aucun jour ouvré ce mois-ci" }
     end
