@@ -54,6 +54,8 @@
 ---   v2.7.5 pause déjeuner (pause, 12 h à 13 h) : sans consommation prévue, retirée du temps de travail ; les
 ---         repères (jour, mois, semaine, session de 5 h) n'avancent pas pendant la pause.
 ---   v2.7.6 menu Entreprise : « Jours ouvrés restants : n / N » (N : jours ouvrés du mois).
+---   v2.7.7 relevés suspendus pendant la veille (écrans éteints, réveils de maintenance nocturnes) : un relevé
+---         interrompu par le retour en veille pendant un renouvellement de jeton avait déconnecté le profil Akvize.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -62,7 +64,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.6"
+obj.version = "2.7.7"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -151,6 +153,23 @@ function obj:start(config)
     self:_demarrerComptes(comptes, profils)
   end)
   self.timer = hs.timer.doEvery(CONF.rafraichissement, function() self:maj() end)
+  -- Relevés suspendus pendant la veille : pendant les réveils de maintenance nocturnes (« DarkWake », 2 s sur
+  -- batterie, écrans éteints, sans notification de réveil), un relevé peut faire renouveler son jeton par Claude
+  -- Code puis être figé par le retour en veille avant l'enregistrement du nouveau jeton : session perdue (profil
+  -- Akvize déconnecté le 09/12/2026 à 05:42 ainsi). Reprise au vrai réveil, écrans rallumés.
+  self.enVeille = false
+  local ev = hs.caffeinate.watcher
+  self.veille = ev.new(function(e)
+    if e == ev.systemWillSleep or e == ev.screensDidSleep then
+      self.enVeille = true
+    elseif e == ev.screensDidWake or e == ev.systemDidWake then
+      if self.enVeille then
+        self.enVeille = false
+        if self.reprise then self.reprise:stop() end
+        self.reprise = hs.timer.doAfter(10, function() self.reprise = nil; self:actualiser() end)   -- réseau rétabli
+      end
+    end
+  end):start()
   return self
 end
 
@@ -160,6 +179,8 @@ end
 function obj:stop()
   self.generation = (self.generation or 0) + 1
   if self.timer then self.timer:stop(); self.timer = nil end
+  if self.veille then self.veille:stop(); self.veille = nil end
+  if self.reprise then self.reprise:stop(); self.reprise = nil end
   for _, c in ipairs(self.comptes or {}) do
     for _, k in ipairs({ "timerDepart", "timerReleve", "delaiConnexion" }) do
       if c[k] then c[k]:stop(); c[k] = nil end
@@ -320,6 +341,7 @@ function obj:actualiser(c)
     return
   end
   if c.tache and c.tache:isRunning() then return end
+  if self.enVeille then return end   -- veille ou réveil de maintenance : voir start()
   c.tache = self.releve.lancer(c.dossierConfig, function(reponse, erreur)
     c.deconnecte = (erreur == self.releve.DECONNECTE)
     if reponse then
