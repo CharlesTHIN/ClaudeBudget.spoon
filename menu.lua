@@ -23,6 +23,9 @@ function MN.construire(lignes, actions, prefs, erreur, noms, pos)
   for _, l in ipairs(lignes) do ligne(items, l[1], l[2]) end
   if erreur then ligne(items, "Dernier relevé en échec : " .. erreur, "rouge") end
   items[#items + 1] = { title = "-" }
+  if actions.reconnecter then
+    items[#items + 1] = { title = "Reconnecter…", fn = actions.reconnecter }
+  end
   items[#items + 1] = { title = "Actualiser maintenant", fn = actions.actualiser }
   items[#items + 1] = { title = "Ouvrir Claude › Utilisation", fn = actions.ouvrir }
   items[#items + 1] = { title = "-" }

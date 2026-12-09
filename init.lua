@@ -47,6 +47,8 @@
 ---         Team : « En pourcentage » toujours coché (grisé).
 ---   v2.7.1 montants à droite sur deux lignes : fenêtre courte en haut, longue en bas.
 ---   v2.7.2 relevé en échec : profil Claude Code déconnecté signalé comme tel, message d'erreur de Claude Code affiché.
+---   v2.7.3 profil déconnecté : compte gardé dans la barre des menus (gris), entrée « Reconnecter… » guidée (page de
+---         connexion ouverte dans la surface du compte, code éventuel demandé, compte obtenu vérifié).
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -55,7 +57,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.2"
+obj.version = "2.7.3"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -153,10 +155,12 @@ function obj:stop()
   self.generation = (self.generation or 0) + 1
   if self.timer then self.timer:stop(); self.timer = nil end
   for _, c in ipairs(self.comptes or {}) do
-    for _, k in ipairs({ "timerDepart", "timerReleve" }) do
+    for _, k in ipairs({ "timerDepart", "timerReleve", "delaiConnexion" }) do
       if c[k] then c[k]:stop(); c[k] = nil end
     end
-    if c.tache and c.tache:isRunning() then c.tache:terminate() end
+    for _, k in ipairs({ "tache", "connexion" }) do
+      if c[k] and c[k]:isRunning() then c[k]:terminate() end
+    end
     if c.barre then c.barre:delete(); c.barre = nil end
   end
   self.comptes = nil
@@ -216,6 +220,11 @@ function obj:_demarrerComptes(comptes, profils)
   for i = n, 1, -1 do
     local c = comptes[i]
     c.cle = CLE .. "." .. c.id
+    if c.deconnecte then
+      c.erreur = self.releve.DECONNECTE
+      local s = hs.settings.get(c.cle)   -- mode du dernier relevé, faute d'offre connue
+      if not c.typeAbonnement and type(s) == "table" and s.mode == "entreprise" then c.typeAbonnement = "enterprise" end
+    end
     c.nomMode = self:_choisirMode(c.typeAbonnement, nil)
     self:_migrer(c)
     c.prefs = self.preferences.charger(c.id)
@@ -306,6 +315,7 @@ function obj:actualiser(c)
   end
   if c.tache and c.tache:isRunning() then return end
   c.tache = self.releve.lancer(c.dossierConfig, function(reponse, erreur)
+    c.deconnecte = (erreur == self.releve.DECONNECTE)
     if reponse then
       c.nomMode = self:_choisirMode(reponse.typeAbonnement or c.typeAbonnement, reponse.rateLimits)
       local mode = self.modes[c.nomMode]
@@ -358,6 +368,7 @@ function obj:_menu(c)
       end
     end,
     verifier = function() self:verifier() end,
+    reconnecter = c.deconnecte and function() self:reconnecter(c) end or nil,
   }
   -- Première ligne : « Claude » d'abord, pour que l'élément reste identifiable sans l'icône Claude
   local lignes = { { "Claude · " .. c.organisation .. " · " .. mode.LIBELLE } }
@@ -367,6 +378,99 @@ function obj:_menu(c)
     lignes[#lignes + 1] = { string.format("Journée commencée à %02d:%02d", math.floor(d.heure), math.floor(d.heure % 1 * 60 + 0.5)) }
   end
   return self.menu.construire(lignes, actions, c.prefs, c.erreur, mode.NOMS, self.preferences.positionMontants(c.prefs))
+end
+
+--- ClaudeBudget:reconnecter(compte)
+--- Method
+--- Reconnexion guidée d'un profil Claude Code déconnecté : explications, « claude auth login » lancé en arrière-plan,
+--- page de connexion ouverte dans la surface du compte (profil Chrome de la PWA, sinon navigateur par défaut), code
+--- de connexion demandé si la page en affiche un, puis vérification de l'organisation obtenue.
+function obj:reconnecter(c)
+  if c.connexion and c.connexion:isRunning() then return end
+  local s = self:_surface(c)
+  local navigateur = (s and s.navigateur and s.profil) and s or nil   -- surface de navigateur (PWA ou onglet)
+  local ou = navigateur and (navigateur.navigateur .. ", " .. navigateur.profil) or "le navigateur par défaut"
+  local compte = c.organisation .. (c.email and (", " .. c.email) or "")
+  local r = hs.dialog.blockAlert("Reconnecter Claude Code au compte " .. c.nom,
+    "La page de connexion claude.ai va s'ouvrir (" .. ou .. ").\n\n"
+    .. "1. Se connecter au compte " .. compte .. ", et à aucun autre.\n"
+    .. "2. Autoriser Claude Code.\n"
+    .. "3. Revenir ici : une fenêtre demandera le code de connexion, si la page en affiche un.\n\n"
+    .. "Profil Claude Code : " .. c.dossier, "Continuer", "Annuler")
+  if r ~= "Continuer" then return end
+  local tampon, ouvert = "", false
+  local args = "auth login --claudeai" .. (c.email and (" --email " .. string.format("%q", c.email)) or "")
+  c.connexion = hs.task.new("/bin/zsh",
+    function(code, out, err) hs.timer.doAfter(0, function() self:_finConnexion(c, tampon .. (out or "") .. (err or "")) end) end,
+    function(_, out, err)
+      tampon = tampon .. (out or "") .. (err or "")
+      local url = not ouvert and tampon:match("(https://%S*oauth%S+)")
+      if url then
+        ouvert = true
+        if navigateur then
+          hs.task.new("/usr/bin/open", nil, { "-na", navigateur.navigateur, "--args",
+            "--profile-directory=" .. navigateur.profil, url }):start()
+        else
+          hs.urlevent.openURL(url)
+        end
+        hs.timer.doAfter(1, function() self:_codeConnexion(c) end)
+      end
+      return true
+    end,
+    -- BROWSER neutralisé : la page est ouverte ici, dans le bon profil de navigateur
+    { "-lc", "BROWSER=/usr/bin/true " .. self.releve.commande(c.dossierConfig, args) })
+  if not c.connexion or not c.connexion:start() then
+    c.connexion = nil
+    hs.dialog.blockAlert("Reconnexion impossible", "Claude Code n'a pas pu être lancé.", "OK")
+    return
+  end
+  c.delaiConnexion = hs.timer.doAfter(600, function()   -- abandon après 10 minutes
+    if c.connexion and c.connexion:isRunning() then c.connexion:terminate() end
+  end)
+end
+
+-- Code de connexion (affiché par la page quand le retour automatique vers Claude Code n'a pas lieu)
+function obj:_codeConnexion(c)
+  if not (c.connexion and c.connexion:isRunning()) then return end
+  local bouton, code = hs.dialog.textPrompt("Reconnexion " .. c.nom,
+    "Une fois Claude Code autorisé dans le navigateur :\n"
+    .. "• si la page affiche un code, le coller ici puis « Valider » ;\n"
+    .. "• sinon, « Valider » sans rien saisir.", "", "Valider", "Abandonner")
+  if not (c.connexion and c.connexion:isRunning()) then return end
+  if bouton ~= "Valider" then return c.connexion:terminate() end
+  code = (code or ""):gsub("%s", "")
+  if #code > 0 then c.connexion:setInput(code .. "\n") end
+  -- Sans code ni retour automatique, la commande attendrait : vérification dans 20 s au plus tard
+  hs.timer.doAfter(20, function() if c.connexion and c.connexion:isRunning() then c.connexion:terminate() end end)
+end
+
+-- Fin de « claude auth login » : organisation obtenue vérifiée par « claude auth status »
+function obj:_finConnexion(c, sortie)
+  c.connexion = nil
+  if c.delaiConnexion then c.delaiConnexion:stop(); c.delaiConnexion = nil end
+  self.releve.executer(c.dossierConfig, "auth status", function(_, s)
+    s = (s or ""):match("^%s*(.-)%s*$")
+    local ok, j = false, nil
+    if s:sub(1, 1) == "{" then ok, j = pcall(hs.json.decode, s) end
+    j = ok and type(j) == "table" and j or {}
+    if j.loggedIn and j.orgId == c.id then
+      self.detection.memoriser(c.dossier, j)
+      c.email, c.deconnecte, c.erreur = j.email, false, nil
+      hs.alert.show("Claude Code reconnecté au compte " .. c.nom)
+      self:actualiser(c)
+    elseif j.loggedIn then
+      -- Mauvais compte : profil déconnecté aussitôt, pour ne pas mélanger les comptes
+      self.releve.executer(c.dossierConfig, "auth logout", function() end)
+      hs.dialog.blockAlert("Mauvais compte", "Le profil " .. c.dossier .. " s'est connecté à " .. tostring(j.orgName)
+        .. " (" .. tostring(j.email) .. ") au lieu de " .. c.organisation .. ".\n\nIl a été déconnecté : recommencer "
+        .. "avec « Reconnecter… » en choisissant le compte " .. c.organisation .. ".", "OK")
+    else
+      local fin = sortie:gsub("https://%S+", "[adresse]"):sub(-300)
+      hs.dialog.blockAlert("Reconnexion non aboutie", "Claude Code n'est toujours pas connecté au compte " .. c.nom
+        .. ".\n\nDernières lignes de Claude Code :\n" .. fin, "OK")
+    end
+    self:maj(c)
+  end)
 end
 
 --- ClaudeBudget:verifier()

@@ -9,6 +9,7 @@
 -- où Claude Code range sa connexion.
 return function(CONF)
   local R = {}
+  R.DECONNECTE = "profil Claude Code déconnecté (menu › Reconnecter…)"
 
   local REQUETES = '{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}\n'
     .. '{"type":"control_request","request_id":"2","request":{"subtype":"get_usage","skip_behaviors":true}}\n'
@@ -19,6 +20,8 @@ return function(CONF)
     return (dossierConfig and ('CLAUDE_CONFIG_DIR=' .. string.format("%q", dossierConfig) .. ' ') or '')
       .. 'exec "' .. CONF.claude .. '" ' .. arguments
   end
+
+  R.commande = commande
 
   -- Commande Claude Code ponctuelle (auth status, --version) : rappel(code de sortie ou nil, sortie standard)
   function R.executer(dossierConfig, arguments, rappel)
@@ -75,7 +78,7 @@ return function(CONF)
               conclure({ rateLimits = r.rate_limits, typeAbonnement = r.subscription_type })
             elseif r and r.rate_limits_available == false and r.subscription_type == nil then
               -- profil déconnecté (claude auth status : loggedIn false) : réponse valide, mais sans consommation
-              conclure(nil, "profil Claude Code déconnecté (reconnexion : claude auth login)")
+              conclure(nil, R.DECONNECTE)
             elseif ok and j and j.response and j.response.subtype == "error" then
               conclure(nil, "Claude Code : " .. tostring(j.response.error):sub(1, 150))
             else
