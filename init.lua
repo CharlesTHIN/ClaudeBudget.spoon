@@ -46,6 +46,7 @@
 ---         préférences en quatre groupes (jauges, montants, barre des menus, logos) avec sous-options décalées ;
 ---         Team : « En pourcentage » toujours coché (grisé).
 ---   v2.7.1 montants à droite sur deux lignes : fenêtre courte en haut, longue en bas.
+---   v2.7.2 relevé en échec : profil Claude Code déconnecté signalé comme tel, message d'erreur de Claude Code affiché.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -54,7 +55,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.1"
+obj.version = "2.7.2"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"

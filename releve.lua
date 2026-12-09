@@ -73,6 +73,11 @@ return function(CONF)
             local r = ok and j and j.response and j.response.response
             if r and r.rate_limits then
               conclure({ rateLimits = r.rate_limits, typeAbonnement = r.subscription_type })
+            elseif r and r.rate_limits_available == false and r.subscription_type == nil then
+              -- profil déconnecté (claude auth status : loggedIn false) : réponse valide, mais sans consommation
+              conclure(nil, "profil Claude Code déconnecté (reconnexion : claude auth login)")
+            elseif ok and j and j.response and j.response.subtype == "error" then
+              conclure(nil, "Claude Code : " .. tostring(j.response.error):sub(1, 150))
             else
               conclure(nil, "réponse de Claude Code illisible")
             end
