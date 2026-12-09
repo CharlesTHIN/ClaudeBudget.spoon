@@ -49,6 +49,8 @@
 ---   v2.7.2 relevé en échec : profil Claude Code déconnecté signalé comme tel, message d'erreur de Claude Code affiché.
 ---   v2.7.3 profil déconnecté : compte gardé dans la barre des menus (gris), entrée « Reconnecter… » guidée (page de
 ---         connexion ouverte dans la surface du compte, code éventuel demandé, compte obtenu vérifié).
+---   v2.7.4 reconnexion : adresse complète reçue de Claude Code par BROWSER (ouvrir-connexion.sh), l'adresse
+---         affichée étant une forme courte entourée de codes de terminal (lien invalide en v2.7.3).
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -57,7 +59,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.3"
+obj.version = "2.7.4"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -398,27 +400,44 @@ function obj:reconnecter(c)
     .. "3. Revenir ici : une fenêtre demandera le code de connexion, si la page en affiche un.\n\n"
     .. "Profil Claude Code : " .. c.dossier, "Continuer", "Annuler")
   if r ~= "Continuer" then return end
-  local tampon, ouvert = "", false
-  local args = "auth login --claudeai" .. (c.email and (" --email " .. string.format("%q", c.email)) or "")
+  -- Page de connexion : Claude Code passe l'adresse complète (retour automatique vers Claude Code) à BROWSER, ici
+  -- ouvrir-connexion.sh, qui l'ouvre dans le profil de navigateur du compte. L'adresse affichée par Claude Code est
+  -- une forme courte entourée de codes de lien de terminal (OSC 8) : seulement en secours, nettoyée, si le script n'a
+  -- pas été appelé dans les 3 s.
+  local tampon, vue = "", false
+  local temoin = os.tmpname()
+  os.remove(temoin)
+  local function q(v) return string.format("%q", v) end
+  local env = "BROWSER=" .. q(DOSSIER .. "ouvrir-connexion.sh") .. " CB_TEMOIN=" .. q(temoin)
+    .. (navigateur and (" CB_NAVIGATEUR=" .. q(navigateur.navigateur) .. " CB_PROFIL=" .. q(navigateur.profil)) or "")
+  local args = "auth login --claudeai" .. (c.email and (" --email " .. q(c.email)) or "")
   c.connexion = hs.task.new("/bin/zsh",
     function(code, out, err) hs.timer.doAfter(0, function() self:_finConnexion(c, tampon .. (out or "") .. (err or "")) end) end,
     function(_, out, err)
       tampon = tampon .. (out or "") .. (err or "")
-      local url = not ouvert and tampon:match("(https://%S*oauth%S+)")
-      if url then
-        ouvert = true
-        if navigateur then
-          hs.task.new("/usr/bin/open", nil, { "-na", navigateur.navigateur, "--args",
-            "--profile-directory=" .. navigateur.profil, url }):start()
-        else
-          hs.urlevent.openURL(url)
-        end
-        hs.timer.doAfter(1, function() self:_codeConnexion(c) end)
+      if not vue and tampon:find("https://", 1, true) then
+        vue = true
+        hs.timer.doAfter(3, function()
+          if not (c.connexion and c.connexion:isRunning()) then return end
+          if not hs.fs.attributes(temoin) then
+            local url = tampon:match("(https://[^%s%c]+)")   -- s'arrête au premier caractère de contrôle (BEL, ESC)
+            if url then
+              print("ClaudeBudget : adresse de connexion ouverte en secours")
+              if navigateur then
+                hs.task.new("/usr/bin/open", nil, { "-na", navigateur.navigateur, "--args",
+                  "--profile-directory=" .. navigateur.profil, url }):start()
+              else
+                hs.urlevent.openURL(url)
+              end
+            end
+          end
+          os.remove(temoin)
+          self:_codeConnexion(c)
+        end)
       end
       return true
     end,
-    -- BROWSER neutralisé : la page est ouverte ici, dans le bon profil de navigateur
-    { "-lc", "BROWSER=/usr/bin/true " .. self.releve.commande(c.dossierConfig, args) })
+    { "-lc", env .. " " .. self.releve.commande(c.dossierConfig, args) })
   if not c.connexion or not c.connexion:start() then
     c.connexion = nil
     hs.dialog.blockAlert("Reconnexion impossible", "Claude Code n'a pas pu être lancé.", "OK")
