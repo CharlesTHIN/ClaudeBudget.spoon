@@ -68,6 +68,7 @@
 ---         Panneau d'effacement à barre inversée (distincte de la diagonale de la demi-journée), détouré de blanc.
 ---   v2.7.12 absences : un cliquer-glisser parti d'un jour absent toute la journée efface la plage.
 ---   v2.7.13 fenêtre des absences ouverte sous l'élément du compte dans la barre des menus.
+---   v2.7.14 fenêtre des absences active dès son ouverture (Hammerspoon activé, focus sur la fenêtre).
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -76,7 +77,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.13"
+obj.version = "2.7.14"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"

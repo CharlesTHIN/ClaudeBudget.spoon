@@ -149,11 +149,22 @@ afficher(__DONNEES__);
     return { x = x, y = math.max(ecran.y, ancre.y + ancre.h) + 4, w = w, h = h }
   end
 
+  -- Focus clavier et souris : Hammerspoon activé (application en arrière-plan sinon), puis la fenêtre ; léger délai
+  -- pour laisser la fenêtre apparaître
+  local function focaliser()
+    hs.timer.doAfter(0.05, function()
+      if not fenetre then return end
+      hs.focus()
+      local f = fenetre:hswindow()
+      if f then f:focus() end
+    end)
+  end
+
   -- fixer(dates, valeur) : enregistre l'absence (0, 0.5 ou 1) de chaque date, puis met à jour calendrier et affichage
   -- ancre : cadre de l'élément de la barre des menus d'où vient la demande (nil : position par défaut)
   function A.ouvrir(fixer, ancre)
     local w, h = 340, 430   -- mois sur six semaines compris
-    if fenetre then fenetre:frame(cadre(ancre, w, h)):show():bringToFront(true); return end
+    if fenetre then fenetre:frame(cadre(ancre, w, h)):show():bringToFront(true); focaliser(); return end
     local auj = os.date("*t")
     y, m = auj.year, auj.month
     contenu = hs.webview.usercontent.new("claudeBudget")
@@ -182,6 +193,7 @@ afficher(__DONNEES__);
       :html((PAGE:gsub("__DONNEES__", function() return hs.json.encode(donnees()) end)))
       :show()
       :bringToFront(true)
+    focaliser()
   end
 
   function A.fermer()
