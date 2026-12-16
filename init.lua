@@ -59,6 +59,8 @@
 ---   v2.7.8 absences saisies dans le menu Entreprise (journée ou demi-journée, mois en cours et suivant), gardées
 ---         dans ~/.config/claude-budget/absences.json ; calendrier pondéré (jours restants « 13,5 / 20,5 », part du
 ---         jour, repères du mois et de la semaine Team).
+---   v2.7.9 absences saisies dans une fenêtre calendrier (absences.lua) qui reste ouverte : pinceau journée ou
+---         demi-journée, clic ou cliquer-glisser, même geste pour effacer, navigation entre les mois.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -67,7 +69,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.8"
+obj.version = "2.7.9"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -147,6 +149,7 @@ function obj:start(config)
   local abs = hs.json.read(FICHIER_ABSENCES)
   self.absences = type(abs) == "table" and abs or {}
   self.calendrier.fixerAbsences(self.absences)
+  self.saisieAbsences = charger("absences.lua")(self.calendrier, self.format)
 
   -- Élément provisoire pendant la recherche des comptes (remplacé ensuite, ou gardé si aucun compte)
   self.barreAttente = hs.menubar.new()
@@ -187,6 +190,7 @@ function obj:stop()
   self.generation = (self.generation or 0) + 1
   if self.timer then self.timer:stop(); self.timer = nil end
   if self.veille then self.veille:stop(); self.veille = nil end
+  if self.saisieAbsences then self.saisieAbsences.fermer() end
   if self.reprise then self.reprise:stop(); self.reprise = nil end
   for _, c in ipairs(self.comptes or {}) do
     for _, k in ipairs({ "timerDepart", "timerReleve", "delaiConnexion" }) do
@@ -416,9 +420,9 @@ function obj:_menu(c)
     c.nomMode == "entreprise" and self:_menuAbsences() or nil)
 end
 
--- Absence d'un jour (0, 0.5 ou 1) : enregistrée dans absences.json, puis calendrier et affichage mis à jour
-function obj:_fixerAbsence(date, valeur)
-  self.absences[date] = valeur > 0 and valeur or nil
+-- Absences de plusieurs jours (0, 0.5 ou 1) : enregistrées dans absences.json, puis calendrier et affichage mis à jour
+function obj:_fixerAbsences(dates, valeur)
+  for _, date in ipairs(dates) do self.absences[date] = valeur > 0 and valeur or nil end
   hs.fs.mkdir(os.getenv("HOME") .. "/.config")
   hs.fs.mkdir(os.getenv("HOME") .. "/.config/claude-budget")
   hs.json.write(self.absences, FICHIER_ABSENCES, true, true)
@@ -426,41 +430,12 @@ function obj:_fixerAbsence(date, valeur)
   self:maj()
 end
 
--- Sous-menu « Absences » : jours ouvrables du mois en cours et du suivant, chacun avec trois choix
+-- Entrée « Absences… » du menu (mode Entreprise) : total du mois, ouvre la fenêtre de saisie (absences.lua)
 function obj:_menuAbsences()
-  local cal, fr = self.calendrier, self.format
-  local MOIS = { "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
-                 "novembre", "décembre" }
-  local n = os.date("*t")
-  local function jours(y, m)
-    local l = {}
-    for _, d in ipairs(cal.joursOuvrables(y, m)) do
-      local date = string.format("%04d-%02d-%02d", y, m, d)
-      local a = cal.absence(y, m, d)
-      local nom = cal.nomJour({ n = { year = y, month = m } }, d)
-      local aujourdhui = (y == n.year and m == n.month and d == n.day)
-      local function choix(t, v)
-        return { title = t, checked = (a == v), fn = function() self:_fixerAbsence(date, v) end }
-      end
-      l[#l + 1] = { title = nom .. (aujourdhui and " (aujourd'hui)" or "")
-                      .. (a >= 1 and " — absent" or a > 0 and " — ½ absent" or ""),
-                    checked = a > 0,
-                    menu = { choix("Présent", 0), choix("Absent (demi-journée)", 0.5), choix("Absent (journée)", 1) } }
-    end
-    return l
-  end
-  local function total(y, m)
-    local s = 0
-    for _, d in ipairs(cal.joursOuvrables(y, m)) do s = s + cal.absence(y, m, d) end
-    return s
-  end
-  local sm = { { title = MOIS[n.month], disabled = true } }
-  for _, e in ipairs(jours(n.year, n.month)) do sm[#sm + 1] = e end
-  local ys, ms = n.year + (n.month == 12 and 1 or 0), n.month % 12 + 1
-  local ts = total(ys, ms)
-  sm[#sm + 1] = { title = "-" }
-  sm[#sm + 1] = { title = MOIS[ms] .. (ts > 0 and (" : " .. fr.jours(ts) .. " j") or ""), menu = jours(ys, ms) }
-  return { title = "Absences : " .. fr.jours(total(n.year, n.month)) .. " j ce mois-ci", menu = sm }
+  local cal, n, total = self.calendrier, os.date("*t"), 0
+  for _, d in ipairs(cal.joursOuvrables(n.year, n.month)) do total = total + cal.absence(n.year, n.month, d) end
+  return { title = "Absences… (" .. self.format.jours(total) .. " j ce mois-ci)",
+           fn = function() self.saisieAbsences.ouvrir(function(dates, v) self:_fixerAbsences(dates, v) end) end }
 end
 
 --- ClaudeBudget:reconnecter(compte)
