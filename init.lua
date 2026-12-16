@@ -61,6 +61,8 @@
 ---         jour, repères du mois et de la semaine Team).
 ---   v2.7.9 absences saisies dans une fenêtre calendrier (absences.lua) qui reste ouverte : pinceau journée ou
 ---         demi-journée, clic ou cliquer-glisser, même geste pour effacer, navigation entre les mois.
+---   v2.7.10 fenêtre des absences : fond gris, bordure et ombre ; glisser = plage de jours consécutifs (réduite en
+---         revenant en arrière) ; pointillés au survol et sur la plage, panneau « interdit » rouge quand le geste efface.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -69,7 +71,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.9"
+obj.version = "2.7.10"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
