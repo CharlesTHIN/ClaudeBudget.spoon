@@ -139,9 +139,21 @@ document.addEventListener('keydown', function (ev) {
 afficher(__DONNEES__);
 </script></body></html>]==]
 
+  -- Cadre de la fenêtre : sous l'élément de la barre des menus (ancre, cadre en coordonnées d'écran), centrée sur
+  -- lui et gardée dans son écran ; à défaut, en haut et au centre de l'écran principal
+  local function cadre(ancre, w, h)
+    local ecran = ancre and hs.screen.find({ x = ancre.x + ancre.w / 2, y = ancre.y + ancre.h / 2, w = 1, h = 1 })
+    ecran = (ecran or hs.screen.mainScreen()):frame()
+    if not ancre then return { x = ecran.x + (ecran.w - w) / 2, y = ecran.y + 40, w = w, h = h } end
+    local x = math.max(ecran.x + 4, math.min(ancre.x + ancre.w / 2 - w / 2, ecran.x + ecran.w - w - 4))
+    return { x = x, y = math.max(ecran.y, ancre.y + ancre.h) + 4, w = w, h = h }
+  end
+
   -- fixer(dates, valeur) : enregistre l'absence (0, 0.5 ou 1) de chaque date, puis met à jour calendrier et affichage
-  function A.ouvrir(fixer)
-    if fenetre then fenetre:show():bringToFront(true); return end
+  -- ancre : cadre de l'élément de la barre des menus d'où vient la demande (nil : position par défaut)
+  function A.ouvrir(fixer, ancre)
+    local w, h = 340, 430   -- mois sur six semaines compris
+    if fenetre then fenetre:frame(cadre(ancre, w, h)):show():bringToFront(true); return end
     local auj = os.date("*t")
     y, m = auj.year, auj.month
     contenu = hs.webview.usercontent.new("claudeBudget")
@@ -159,9 +171,7 @@ afficher(__DONNEES__);
         fenetre = nil
       end
     end)
-    local ecran = hs.screen.mainScreen():frame()
-    local w, h = 340, 430   -- mois sur six semaines compris
-    fenetre = hs.webview.new({ x = ecran.x + (ecran.w - w) / 2, y = ecran.y + 40, w = w, h = h }, {}, contenu)
+    fenetre = hs.webview.new(cadre(ancre, w, h), {}, contenu)
     fenetre:windowStyle({ "titled", "closable" })
       :windowTitle("Absences — Claude Budget")
       :level(hs.drawing.windowLevels.floating)
