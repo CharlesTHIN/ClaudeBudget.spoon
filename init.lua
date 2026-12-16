@@ -66,6 +66,7 @@
 ---   v2.7.11 absences : clic = cycle ½ journée → journée → présent (aperçu de l'état suivant), cliquer-glisser =
 ---         journées complètes ; boutons de pinceau supprimés.
 ---         Panneau d'effacement à barre inversée (distincte de la diagonale de la demi-journée), détouré de blanc.
+---   v2.7.12 absences : un cliquer-glisser parti d'un jour absent toute la journée efface la plage.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -74,7 +75,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.11"
+obj.version = "2.7.12"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"

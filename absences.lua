@@ -1,7 +1,7 @@
 -- Fenêtre de saisie des absences : calendrier d'un mois (hs.webview), qui reste ouverte pendant la saisie.
 -- Clic sur un jour ouvrable : présent → ½ journée → journée → présent. Cliquer-glisser : plage de jours consécutifs,
 -- du jour de départ au jour survolé dans l'ordre des dates (un glisser vertical prend les jours intermédiaires ; revenir
--- en arrière réduit la plage), toujours en journées complètes.
+-- en arrière réduit la plage) : journées complètes, ou effacement s'il part d'un jour absent toute la journée.
 -- Aperçu de l'état que donnerait le geste : triangle en pointillés (½ journée), cadre en pointillés (journée),
 -- panneau « interdit » rouge (effacement ; barre du coin haut gauche au coin bas droit, perpendiculaire à la
 -- diagonale de la demi-journée pour ne pas s'y confondre) ; mis à jour après chaque clic, sans mouvement de la souris.
@@ -66,7 +66,7 @@ button { font:inherit; border:1px solid var(--bord); background:var(--case); col
 /* Aperçu de l'état que donnerait le geste : demi-journée (triangle), journée (cadre), effacement (panneau) */
 .j.p-demi::after { content:''; position:absolute; inset:3px; background:var(--triangle) center / 100% 100% no-repeat }
 .j.p-plein { outline:2px dashed var(--texte); outline-offset:-4px }
-.j.p-efface { outline:2px dashed var(--rouge); outline-offset:-4px }
+.j.p-efface, .j.p-rouge { outline:2px dashed var(--rouge); outline-offset:-4px }
 .j.p-efface::after { content:''; position:absolute; width:28px; height:28px; background:url("data:image/svg+xml;utf8,\
 <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><g fill='none' stroke='white' stroke-width='4' \
 stroke-opacity='0.8'><circle cx='12' cy='12' r='10'/><line x1='4.9' y1='4.9' x2='19.1' y2='19.1'/></g><g \
@@ -79,12 +79,12 @@ x2='19.1' y2='19.1'/></g></svg>") center / contain no-repeat }
 <div class="grille" id="grille"></div>
 <div class="bas" id="resume"></div>
 <div class="bas">Clic : ½ journée → journée → présent.<br>Cliquer-glisser : journées complètes sur des jours
-consécutifs.</div>
+consécutifs ; depuis un jour absent, efface la plage.</div>
 <script>
 // Clic sur un jour ouvrable : cycle présent → ½ journée → journée → présent. Cliquer-glisser (dès que la souris
 // quitte le jour de départ) : plage de jours consécutifs, du jour de départ au jour survolé dans l'ordre des dates
-// (glisser vertical compris, réduite en revenant en arrière), toujours en journées complètes ; seuls les jours
-// ouvrables de la plage comptent. L'aperçu montre l'état que donnerait le geste, et se met à jour après chaque clic
+// (glisser vertical compris, réduite en revenant en arrière) ; journées complètes, sauf s'il part d'un jour absent
+// toute la journée : la plage est alors effacée. Seuls les jours ouvrables de la plage comptent. L'aperçu montre l'état que donnerait le geste, et se met à jour après chaque clic
 // sans mouvement de la souris.
 var geste = null, survol = null, donnees = null, cases = {}, index = {};
 function envoyer(o) { window.webkit.messageHandlers.claudeBudget.postMessage(o) }
@@ -96,8 +96,11 @@ function plage(a, b) { var i = index[a], k = index[b], l = [];
 function apercu(d, v) { cases[d].classList.add(v == 0.5 ? 'p-demi' : v == 1 ? 'p-plein' : 'p-efface') }
 function rafraichir() {
   if (!donnees) return;
-  donnees.jours.forEach(function (j) { cases[j.date].classList.remove('p-demi', 'p-plein', 'p-efface') });
-  if (geste && geste.glisse) plage(geste.debut, geste.fin).forEach(function (d) { apercu(d, 1) });
+  donnees.jours.forEach(function (j) { cases[j.date].classList.remove('p-demi', 'p-plein', 'p-efface', 'p-rouge') });
+  if (geste && geste.glisse) plage(geste.debut, geste.fin).forEach(function (d) {
+    // Effacement : pointillés rouges sur toute la plage, panneau sur les jours réellement marqués
+    if (geste.valeur == 0) { cases[d].classList.add(donnees.jours[index[d]].absence > 0 ? 'p-efface' : 'p-rouge') }
+    else apercu(d, 1) });
   else { var d = geste ? geste.debut : survol;
     if (d && index[d] !== undefined) { var j = donnees.jours[index[d]]; if (j.ouvrable) apercu(d, suivant(j.absence)) } }
 }
@@ -114,7 +117,7 @@ function afficher(d) {
     e.className = 'j' + (j.ouvrable ? (j.absence >= 1 ? ' plein' : j.absence > 0 ? ' demi' : '') : ' off')
       + (j.aujourdhui ? ' auj' : '');
     if (j.ouvrable) e.onmousedown = function (ev) { ev.preventDefault();
-      geste = { debut: j.date, fin: j.date, glisse: false }; rafraichir() };
+      geste = { debut: j.date, fin: j.date, glisse: false, valeur: j.absence >= 1 ? 0 : 1 }; rafraichir() };
     else if (!j.weekend) e.title = 'Jour férié';
     e.onmouseenter = function () { survol = j.date;
       if (geste) { geste.fin = j.date; if (j.date != geste.debut) geste.glisse = true }
@@ -127,7 +130,7 @@ function afficher(d) {
 document.addEventListener('mouseup', function () {
   if (!geste) return;
   var g = geste; geste = null;
-  if (g.glisse) { var dates = plage(g.debut, g.fin); if (dates.length) envoyer({ type: 'peindre', dates: dates, valeur: 1 }) }
+  if (g.glisse) { var dates = plage(g.debut, g.fin); if (dates.length) envoyer({ type: 'peindre', dates: dates, valeur: g.valeur }) }
   else envoyer({ type: 'peindre', dates: [g.debut], valeur: suivant(donnees.jours[index[g.debut]].absence) });
   rafraichir();
 });
