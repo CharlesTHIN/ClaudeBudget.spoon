@@ -244,22 +244,30 @@ return function(CONF)
 
   -- Application de bureau en cours : premier plan, puis son menu « Paramètres… » (⌘,), qui ouvre le panneau des
   -- réglages par-dessus la page affichée (conversation conservée), sur le dernier onglet consulté.
-  -- Ni l'adresse de la page (pas d'AppleScript) ni l'onglet ne sont accessibles directement ; arbre d'accessibilité
-  -- vide le 04/12/2026, sans doute faute d'AXManualAccessibility (Electron n'expose son contenu web qu'à la demande) :
-  -- choisirRubrique le demande, puis cherche « Utilisation ».
+  -- Les Paramètres s'ouvrent sur la dernière rubrique vue : choisirRubrique sélectionne ensuite « Utilisation » par
+  -- l'accessibilité (voir plus haut), ou se rabat sur le lien direct.
   -- Application fermée : lien claude://…/settings/usage (page Utilisation pleine).
-  -- Rubrique « Utilisation » des Paramètres de l'application de bureau, choisie par l'accessibilité (contenu web
-  -- d'Electron exposé par AXManualAccessibility). Recherche asynchrone, sans bloquer Hammerspoon ; élément cliquable
-  -- de préférence (bouton, lien, onglet…), sinon texte dont un parent sait être « pressé » ; à défaut d'action,
-  -- clic au centre de l'élément, souris remise en place. Nouvel essai toutes les 0,25 s le temps que les
-  -- Paramètres s'affichent (essais restants : n).
+  -- Rubrique « Utilisation » des Paramètres de l'application de bureau, choisie par l'accessibilité. Le contenu web
+  -- d'Electron n'est exposé qu'avec AXEnhancedUserInterface (attribut posé par VoiceOver ; AXManualAccessibility seul
+  -- ne suffit pas : 10 éléments, contre 1 011 avec, constaté le 16/12/2026), remis à faux à la fin car il peut gêner
+  -- le placement des fenêtres par d'autres outils. Recherche asynchrone ; élément cliquable de préférence (bouton,
+  -- lien…), sinon texte dont un parent sait être « pressé » ; à défaut d'action, clic au centre, souris remise en
+  -- place. Nouvel essai toutes les 0,25 s le temps que les Paramètres s'affichent (essais restants : n) ; en dernier
+  -- recours, lien direct claude://…/settings/usage (page Utilisation pleine, conversation quittée).
   local LIBELLES = { Utilisation = true, Usage = true }
-  local function choisirRubrique(app, n)
-    if n <= 0 then print("ClaudeBudget : rubrique Utilisation introuvable dans les Paramètres"); return end
+  local LIEN_USAGE = "claude://claude.ai/settings/usage"
+  local function choisirRubrique(app, chemin, n)
     local axApp = hs.axuielement.applicationElement(app)
     if not axApp then return end
+    local function finir() pcall(function() axApp:setAttributeValue("AXEnhancedUserInterface", false) end) end
+    if n <= 0 then
+      finir()
+      print("ClaudeBudget : rubrique Utilisation introuvable dans les Paramètres : lien direct")
+      return hs.task.new("/usr/bin/open", nil, { "-a", chemin, LIEN_USAGE }):start()
+    end
     pcall(function() axApp:setAttributeValue("AXManualAccessibility", true) end)
-    local fenetre = axApp:attributeValue("AXFocusedWindow") or axApp
+    pcall(function() axApp:setAttributeValue("AXEnhancedUserInterface", true) end)
+    local fenetre = axApp:attributeValue("AXFocusedWindow") or axApp:attributeValue("AXMainWindow") or axApp
     local function libelle(e)
       for _, a in ipairs({ "AXTitle", "AXDescription", "AXValue" }) do
         local v = e:attributeValue(a)
@@ -271,22 +279,21 @@ return function(CONF)
       local cible
       for i = 1, #(resultats or {}) do
         local e = resultats[i]
-        local role = e:attributeValue("AXRole")
-        if role ~= "AXStaticText" then cible = e; break end
+        if e:attributeValue("AXRole") ~= "AXStaticText" then cible = e; break end
         local p = e:attributeValue("AXParent")   -- texte : premier parent qui sait être « pressé »
         for _ = 1, 4 do
           if not p then break end
-          local actions = p:actionNames() or {}
-          if hs.fnutils.contains(actions, "AXPress") then cible = p; break end
+          if hs.fnutils.contains(p:actionNames() or {}, "AXPress") then cible = p; break end
           p = p:attributeValue("AXParent")
         end
         cible = cible or e
-        if cible then break end
+        break
       end
       if not cible then
-        return hs.timer.doAfter(0.25, function() choisirRubrique(app, n - 1) end)
+        return hs.timer.doAfter(0.25, function() choisirRubrique(app, chemin, n - 1) end)
       end
-      if not pcall(function() return cible:performAction("AXPress") end) then
+      local ok = pcall(function() return cible:performAction("AXPress") end)
+      if not ok then
         local f = cible:attributeValue("AXFrame")
         if f then
           local souris = hs.mouse.absolutePosition()
@@ -294,11 +301,12 @@ return function(CONF)
           hs.mouse.absolutePosition(souris)
         end
       end
+      hs.timer.doAfter(0.5, finir)
     end, libelle, { count = 8, depth = 60 })
   end
 
   local function ouvrirApplication(s)
-    local lien = "claude://claude.ai/settings/usage"
+    local lien = LIEN_USAGE
     local app
     if s.app then
       for _, a in ipairs(hs.application.runningApplications()) do
@@ -317,7 +325,7 @@ return function(CONF)
       end
       -- Les Paramètres s'ouvrent sur la dernière rubrique vue (constaté le 16/12/2026, version 19.28495.1 : sur
       -- « Application de bureau ») : rubrique « Utilisation » choisie ensuite dans la barre latérale
-      choisirRubrique(app, 12)
+      choisirRubrique(app, s.app, 12)
     end)
   end
 

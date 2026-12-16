@@ -70,7 +70,8 @@
 ---   v2.7.13 fenêtre des absences ouverte sous l'élément du compte dans la barre des menus.
 ---   v2.7.14 fenêtre des absences active dès son ouverture (Hammerspoon activé, focus sur la fenêtre).
 ---   v2.7.15 application de bureau : rubrique « Utilisation » choisie dans les Paramètres (ouverts sur la dernière
----         rubrique vue depuis la version 19.28495.1).
+---         rubrique vue depuis la version 19.28495.1), par l'accessibilité (AXEnhancedUserInterface) ; à défaut, lien
+---         direct claude://…/settings/usage.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
