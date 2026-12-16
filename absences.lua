@@ -43,7 +43,7 @@ return function(calendrier, format)
 
   local PAGE = [==[
 <!DOCTYPE html><html><head><meta charset="utf-8"><style>
-:root { color-scheme: light dark; --fond:#e9e9ec; --texte:#1d1d1f; --gris:#a0a0a6; --case:#ffffff; --abs:#F5B899;
+:root { color-scheme: light dark; --fond:#e9e9ec; --texte:#1d1d1f; --gris:#a0a0a6; --case:#ffffff; --abs:#D97757;
   --bord:#c4c4ca; --rouge:#E5484D; --triangle:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><polygon points='4,4 96,4 4,96' fill='none' stroke='%231d1d1f' stroke-width='2' stroke-dasharray='5 4' vector-effect='non-scaling-stroke'/></svg>") }
 @media (prefers-color-scheme: dark) { :root { --fond:#252528; --texte:#f5f5f7; --gris:#606066; --case:#38383c;
   --bord:#4a4a50; --triangle:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><polygon points='4,4 96,4 4,96' fill='none' stroke='%23f5f5f7' stroke-width='2' stroke-dasharray='5 4' vector-effect='non-scaling-stroke'/></svg>") } }
@@ -60,8 +60,8 @@ button { font:inherit; border:1px solid var(--bord); background:var(--case); col
   justify-content:center; font-variant-numeric:tabular-nums; border:1px solid var(--bord); box-sizing:border-box }
 .j.off { background:transparent; border-color:transparent; color:var(--gris) }
 .j.demi { background:linear-gradient(135deg, var(--abs) 50%, var(--case) 50%) }
-/* Orange clair (absences) : contraste net avec le rouge du panneau d'effacement */
-.j.plein { background:var(--abs); border-color:var(--abs); color:#1d1d1f }
+/* Panneau d'effacement détouré de blanc : lisible sur l'orange des absences */
+.j.plein { background:var(--abs); border-color:var(--abs); color:#fff }
 .j.auj { box-shadow:0 0 0 2px var(--texte) }
 /* Aperçu de l'état que donnerait le geste : demi-journée (triangle), journée (cadre), effacement (panneau) */
 .j.p-demi::after { content:''; position:absolute; inset:3px; background:var(--triangle) center / 100% 100% no-repeat }
