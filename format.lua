@@ -8,6 +8,9 @@ function F.fr(x, n) return (string.format("%." .. (n or 0) .. "f", x):gsub("%.",
 -- Une décimale sous 100, entier au-delà (affichage compact dans la barre des menus)
 function F.nombre(x) return x >= 100 and F.fr(x, 0) or F.fr(x, 1) end
 
+-- Nombre de jours : entier sans décimale, sinon une décimale (13,5)
+function F.jours(x) return x % 1 == 0 and string.format("%d", x) or F.fr(x, 1) end
+
 -- Pourcentage entier, sans espace (mode Team, affichage compact) : 31,5 → « 32% »
 function F.pourcent(x) return F.fr(x, 0) .. "%" end
 

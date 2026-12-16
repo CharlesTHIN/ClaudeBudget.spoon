@@ -18,11 +18,16 @@ end
 -- lignes : { { texte, couleur éventuelle }, … } ; actions : { actualiser, ouvrir, choisir(cle, valeur), verifier } ;
 -- prefs : préférences du compte ; erreur : dernier échec de relevé éventuel ; noms : libellés du mode ;
 -- pos : position effective des montants
-function MN.construire(lignes, actions, prefs, erreur, noms, pos)
+-- absences : entrée à sous-menu de saisie des absences (mode Entreprise), ou nil
+function MN.construire(lignes, actions, prefs, erreur, noms, pos, absences)
   local items = {}
   for _, l in ipairs(lignes) do ligne(items, l[1], l[2]) end
   if erreur then ligne(items, "Dernier relevé en échec : " .. erreur, "rouge") end
   items[#items + 1] = { title = "-" }
+  if absences then
+    items[#items + 1] = absences
+    items[#items + 1] = { title = "-" }
+  end
   if actions.reconnecter then
     items[#items + 1] = { title = "Reconnecter…", fn = actions.reconnecter }
   end

@@ -7,7 +7,8 @@
 --
 -- Plafond du jour si restant du matin équiréparti :
 --   base            = cumul du mois en début de journée (dernier relevé de la veille : rien n'est consommé la nuit) ;
---   part du jour    = (limite − base) ÷ jours ouvrés restants, aujourd'hui compris ;
+--   part du jour    = (limite − base) × poids du jour ÷ jours ouvrés restants pondérés, aujourd'hui compris
+--                     (demi-journée d'absence : poids 0,5, donc demi-part) ;
 --   plafond du jour = base + part du jour (cumul du mois à ne pas dépasser ce soir).
 --   Jauge courte : remplissage = consommé depuis le matin ÷ part du jour ; repère = part de la journée de travail
 --   écoulée ; marge absolue 3 % ; rouge dès que la part du jour est dépassée (seuil 1).
@@ -60,10 +61,11 @@ return function(CONF, calendrier, fenetres, format)
   -- Plafond du jour (voir en-tête) ; hors jour ouvré : plafond du prochain jour ouvré
   function E.plafond(c, used, debutJour, limite)
     if c.ouvre then
-      local n = 1 + #c.suivants
-      return debutJour + (limite - debutJour) / n, "aujourd'hui", n
+      local n = c.poidsJour + c.poidsSuivants
+      return debutJour + (limite - debutJour) * c.poidsJour / n, "aujourd'hui", n
     elseif #c.suivants > 0 then
-      return used + (limite - used) / #c.suivants, calendrier.nomJour(c, c.suivants[1]), #c.suivants
+      local p1 = calendrier.poids(c.n.year, c.n.month, c.suivants[1])
+      return used + (limite - used) * p1 / c.poidsSuivants, calendrier.nomJour(c, c.suivants[1]), c.poidsSuivants
     end
     return limite, nil, 0
   end
@@ -86,8 +88,8 @@ return function(CONF, calendrier, fenetres, format)
                fenetreCourte = { texte = "…", remplissage = 0, couleur = "gris" } }
     end
     local s, c = e.s, e.c
-    local total = math.max(c.total, 1)
-    local repereMois = (c.ecoules + c.frac) / total
+    local total = c.total > 0 and c.total or 1
+    local repereMois = (c.ecoules + c.frac * c.poidsJour) / total
     local longue = { texte = format.nombre(s.used) .. "/" .. format.nombre(s.limite),
                      textePourcent = format.pourcent(100 * s.used / s.limite),
                      remplissage = s.used / s.limite, repere = repereMois,
@@ -126,7 +128,7 @@ return function(CONF, calendrier, fenetres, format)
         local C = F.fenetreCourte
         L[#L + 1] = { "Depuis ce matin : " .. fr(C.conso, 2) .. " $ sur " .. fr(C.budget, 2) .. " $", etat(C) }
       end
-      L[#L + 1] = { "Jours ouvrés restants" .. (c.ouvre and " (aujourd'hui compris)" or "") .. " : " .. e.nRestants .. " / " .. c.total }
+      L[#L + 1] = { "Jours ouvrés restants" .. (c.ouvre and " (aujourd'hui compris)" or "") .. " : " .. format.jours(e.nRestants) .. " / " .. format.jours(c.total) }
     else
       L[#L + 1] = { "Plus aucun jour ouvré ce mois-ci" }
     end

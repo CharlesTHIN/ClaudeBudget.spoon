@@ -1,8 +1,12 @@
 -- Calendrier de travail : jours ouvrés, jours fériés français, absences, fraction de journée écoulée.
 -- Module pur (sans Hammerspoon) : testable avec un interpréteur Lua ordinaire.
 --
--- Jours ouvrés : lundi au vendredi, moins les jours fériés français (fixes, et lundi de Pâques, Ascension,
--- lundi de Pentecôte calculés depuis Pâques ; Pentecôte réglable) et les absences déclarées (CONF.absences).
+-- Jours ouvrables : lundi au vendredi, moins les jours fériés français (fixes, et lundi de Pâques, Ascension,
+-- lundi de Pentecôte calculés depuis Pâques ; Pentecôte réglable).
+-- Absences : journées (1) ou demi-journées (0,5), déclarées dans CONF.absences (liste de dates, journées entières)
+-- et par le menu (C.fixerAbsences, fichier absences.json). Poids d'un jour = 1 − absence (0 hors jour ouvrable) ;
+-- jour ouvré = poids non nul. Les totaux du mois, la répartition du budget et le temps de travail sont pondérés :
+-- une demi-journée compte pour 0,5 jour et pour la moitié de ses heures de travail.
 -- Fraction du jour : part écoulée de la journée de travail (début → CONF.heureFin, 19 h), 0 avant, 1 après.
 -- Rien n'étant consommé hors de ces heures, c'est la base des repères « attendus ».
 -- Début de la journée : pour aujourd'hui, la première action observée de l'utilisateur (C.fixerDebut, appelé par
@@ -56,22 +60,44 @@ return function(CONF)
     if debutObserve and debutObserve.jour == string.format("%04d-%02d-%02d", y, m, d) then return debutObserve.heure end
     return CONF.heureDebut
   end
-  for _, a in ipairs(CONF.absences) do absences[a] = true end
+  -- Absences : CONF.absences (journées entières) complétées par celles du menu ({ ["AAAA-MM-JJ"] = 1 ou 0.5 })
+  function C.fixerAbsences(t)
+    absences = {}
+    for _, a in ipairs(CONF.absences or {}) do absences[a] = 1 end
+    for k, v in pairs(t or {}) do
+      if type(v) == "number" and v > 0 then absences[k] = math.max(absences[k] or 0, math.min(1, v)) end
+    end
+  end
+  C.fixerAbsences()
 
-  -- Jour ouvré : lundi au vendredi, ni férié ni absence (date normalisée : le 32/12 est le 1/1 suivant)
-  function C.estOuvre(y, m, d)
+  local function cle(dj) return string.format("%04d-%02d-%02d", dj.year, dj.month, dj.day) end
+
+  -- Jour ouvrable : lundi au vendredi, non férié (date normalisée : le 32/12 est le 1/1 suivant)
+  function C.ouvrable(y, m, d)
     local dj = os.date("*t", midi(y, m, d))
     if dj.wday < 2 or dj.wday > 6 then return false end
     cacheFeries[dj.year] = cacheFeries[dj.year] or feriesAnnee(dj.year)
-    if cacheFeries[dj.year][string.format("%02d-%02d", dj.month, dj.day)] then return false end
-    return not absences[string.format("%04d-%02d-%02d", dj.year, dj.month, dj.day)]
+    return not cacheFeries[dj.year][string.format("%02d-%02d", dj.month, dj.day)]
   end
 
-  local function joursOuvres(y, m)
+  -- Absence déclarée d'un jour : 0, 0.5 ou 1
+  function C.absence(y, m, d) return absences[cle(os.date("*t", midi(y, m, d)))] or 0 end
+
+  -- Poids d'un jour : part travaillée (0 hors jour ouvrable ou absence d'une journée)
+  function C.poids(y, m, d)
+    if not C.ouvrable(y, m, d) then return 0 end
+    return math.max(0, 1 - C.absence(y, m, d))
+  end
+
+  -- Jour ouvré : jour ouvrable pas entièrement absent
+  function C.estOuvre(y, m, d) return C.poids(y, m, d) > 0 end
+
+  -- Jours ouvrables d'un mois (numéros), absences comprises : pour la saisie des absences
+  function C.joursOuvrables(y, m)
     local l = {}
     for d = 1, 31 do
       local dj = os.date("*t", midi(y, m, d))
-      if dj.month == m and C.estOuvre(y, m, d) then l[#l + 1] = d end
+      if dj.month == m and C.ouvrable(y, m, d) then l[#l + 1] = d end
     end
     return l
   end
@@ -112,32 +138,38 @@ return function(CONF)
       local j = os.date("*t", midi(n.year, n.month, n.day + i))
       local deb = aHeure(j.year, j.month, j.day, heureDebut(j.year, j.month, j.day))
       if deb >= b then break end
-      if C.estOuvre(j.year, j.month, j.day) then
+      local p = C.poids(j.year, j.month, j.day)
+      if p > 0 then
         local fin = aHeure(j.year, j.month, j.day, CONF.heureFin)
         local x, y = math.max(deb, a), math.min(fin, b)
-        if y > x then total = total + (y - x) - pauseDans(j, x, y) end
+        if y > x then total = total + p * ((y - x) - pauseDans(j, x, y)) end
       end
       i = i + 1
     end
     return total
   end
 
-  -- Position dans le mois à l'instant t : total, écoulés, fraction du jour, jours ouvrés suivants
+  -- Position dans le mois à l'instant t, en jours pondérés (demi-journée d'absence : 0,5) : total, écoulés, poids
+  -- d'aujourd'hui (poidsJour), fraction du jour, jours ouvrés suivants (numéros) et leur poids total
   function C.mois(t)
     local n = os.date("*t", t)
-    local c = { n = n, total = 0, ecoules = 0, frac = 0, ouvre = false, suivants = {} }
-    for _, d in ipairs(joursOuvres(n.year, n.month)) do
-      c.total = c.total + 1
-      if d < n.day then
-        c.ecoules = c.ecoules + 1
+    local c = { n = n, total = 0, ecoules = 0, frac = 0, ouvre = false, suivants = {}, poidsJour = 0, poidsSuivants = 0 }
+    for _, d in ipairs(C.joursOuvrables(n.year, n.month)) do
+      local p = C.poids(n.year, n.month, d)
+      c.total = c.total + p
+      if p == 0 then
+        -- absent toute la journée : ni compté, ni proposé
+      elseif d < n.day then
+        c.ecoules = c.ecoules + p
       elseif d == n.day then
-        c.ouvre = true
+        c.ouvre, c.poidsJour = true, p
         c.deb = aHeure(n.year, n.month, d, heureDebut(n.year, n.month, d))
         c.fin = aHeure(n.year, n.month, d, CONF.heureFin)
         local duree = C.travail(c.deb, c.fin)   -- pause déjeuner déduite
         c.frac = duree > 0 and math.max(0, math.min(1, C.travail(c.deb, math.max(c.deb, t)) / duree)) or 1
       else
         c.suivants[#c.suivants + 1] = d
+        c.poidsSuivants = c.poidsSuivants + p
       end
     end
     return c
