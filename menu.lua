@@ -82,10 +82,12 @@ function MN.construire(lignes, actions, prefs, erreur, noms, pos, absences)
 end
 
 -- Menu de l'élément provisoire (recherche des comptes en cours, ou aucun compte trouvé)
-function MN.sansCompte(texte, verifier)
+-- reconnexions : { { titre, fn }, … } pour les profils déconnectés d'organisation inconnue
+function MN.sansCompte(texte, verifier, reconnexions)
   local items = {}
   ligne(items, texte)
   items[#items + 1] = { title = "-" }
+  for _, r in ipairs(reconnexions or {}) do items[#items + 1] = { title = r[1], fn = r[2] } end
   items[#items + 1] = { title = "Vérifier l'installation", fn = verifier }
   return items
 end

@@ -73,6 +73,8 @@
 ---         rubrique vue depuis la version 19.28495.1), par l'accessibilité (AXEnhancedUserInterface) ; à défaut, lien
 ---         direct claude://…/settings/usage.
 ---   v2.7.16 absences.json et preferences.json lus seulement s'ils existent (plus d'erreur LuaSkin sur un ordi neuf).
+---   v2.7.17 profil déconnecté d'organisation inconnue (aucun compte affiché) : « Reconnecter le profil … » dans
+---         l'élément provisoire « Claude ? », compte choisi accepté puis Spoon relancé.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -81,7 +83,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.16"
+obj.version = "2.7.17"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -168,7 +170,9 @@ function obj:start(config)
   self.barreAttente = hs.menubar.new()
   self.barreAttente:setTitle("Claude …")
   self.texteAttente = "Recherche des comptes Claude Code…"
-  self.barreAttente:setMenu(function() return self.menu.sansCompte(self.texteAttente, function() self:verifier() end) end)
+  self.barreAttente:setMenu(function()
+    return self.menu.sansCompte(self.texteAttente, function() self:verifier() end, self:_reconnexionsInconnues())
+  end)
 
   local generation = self.generation
   self.detection.detecter(function(comptes, profils)
@@ -253,6 +257,22 @@ function obj:_migrer(c)
     hs.settings.set(c.cle, ancien)
     hs.settings.clear(CLE)
   end
+end
+
+-- Profils déconnectés dont l'organisation est inconnue (jamais vue connectée par cette version du Spoon, et
+-- dossier sans suffixe reconnaissable, comme ~/.claude) : entrée « Reconnecter » de l'élément provisoire. La
+-- reconnexion accepte alors le compte choisi, puis relance le Spoon pour l'afficher.
+function obj:_reconnexionsInconnues()
+  local l = {}
+  for _, p in ipairs(self.profils or {}) do
+    if p.erreur and not p.idOrganisation then
+      local c = { inconnu = true, nom = "Claude Code", organisation = "souhaité", dossier = p.dossier,
+                  dossierConfig = p.dossierConfig }
+      l[#l + 1] = { "Reconnecter le profil " .. p.dossier:gsub("^" .. os.getenv("HOME"), "~") .. "…",
+                    function() self:reconnecter(c) end }
+    end
+  end
+  return l
 end
 
 function obj:_demarrerComptes(comptes, profils)
@@ -461,13 +481,14 @@ end
 --- de connexion demandé si la page en affiche un, puis vérification de l'organisation obtenue.
 function obj:reconnecter(c)
   if c.connexion and c.connexion:isRunning() then return end
-  local s = self:_surface(c)
+  local s = not c.inconnu and self:_surface(c) or nil
   local navigateur = (s and s.navigateur and s.profil) and s or nil   -- surface de navigateur (PWA ou onglet)
   local ou = navigateur and (navigateur.navigateur .. ", " .. navigateur.profil) or "le navigateur par défaut"
   local compte = c.organisation .. (c.email and (", " .. c.email) or "")
-  local r = hs.dialog.blockAlert("Reconnecter Claude Code au compte " .. c.nom,
+  local r = hs.dialog.blockAlert(c.inconnu and "Reconnecter le profil Claude Code" or ("Reconnecter Claude Code au compte " .. c.nom),
     "La page de connexion claude.ai va s'ouvrir (" .. ou .. ").\n\n"
-    .. "1. Se connecter au compte " .. compte .. ", et à aucun autre.\n"
+    .. (c.inconnu and "1. Se connecter au compte claude.ai voulu pour ce profil.\n"
+                   or ("1. Se connecter au compte " .. compte .. ", et à aucun autre.\n"))
     .. "2. Autoriser Claude Code.\n"
     .. "3. Revenir ici : une fenêtre demandera le code de connexion, si la page en affiche un.\n\n"
     .. "Profil Claude Code : " .. c.dossier, "Continuer", "Annuler")
@@ -544,7 +565,12 @@ function obj:_finConnexion(c, sortie)
     local ok, j = false, nil
     if s:sub(1, 1) == "{" then ok, j = pcall(hs.json.decode, s) end
     j = ok and type(j) == "table" and j or {}
-    if j.loggedIn and j.orgId == c.id then
+    if j.loggedIn and c.inconnu then
+      -- Organisation inconnue jusque-là : compte choisi accepté, mémorisé, puis Spoon relancé pour l'afficher
+      self.detection.memoriser(c.dossier, j)
+      hs.alert.show("Claude Code connecté au compte " .. tostring(j.orgName or j.orgId))
+      return hs.timer.doAfter(1, function() self:stop(); self:start() end)
+    elseif j.loggedIn and j.orgId == c.id then
       self.detection.memoriser(c.dossier, j)
       c.email, c.deconnecte, c.erreur = j.email, false, nil
       hs.alert.show("Claude Code reconnecté au compte " .. c.nom)
@@ -560,7 +586,7 @@ function obj:_finConnexion(c, sortie)
       hs.dialog.blockAlert("Reconnexion non aboutie", "Claude Code n'est toujours pas connecté au compte " .. c.nom
         .. ".\n\nDernières lignes de Claude Code :\n" .. fin, "OK")
     end
-    self:maj(c)
+    if not c.inconnu then self:maj(c) end
   end)
 end
 
