@@ -72,6 +72,7 @@
 ---   v2.7.15 application de bureau : rubrique « Utilisation » choisie dans les Paramètres (ouverts sur la dernière
 ---         rubrique vue depuis la version 19.28495.1), par l'accessibilité (AXEnhancedUserInterface) ; à défaut, lien
 ---         direct claude://…/settings/usage.
+---   v2.7.16 absences.json et preferences.json lus seulement s'ils existent (plus d'erreur LuaSkin sur un ordi neuf).
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -80,7 +81,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.15"
+obj.version = "2.7.16"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -157,7 +158,8 @@ function obj:start(config)
   local d = hs.settings.get(CLE_DEBUT)
   if type(d) == "table" and d.jour == os.date("%Y-%m-%d") then self.calendrier.fixerDebut(d.jour, d.heure) end
   self:_observerActivite()
-  local abs = hs.json.read(FICHIER_ABSENCES)
+  -- Fichier lu seulement s'il existe : hs.json.read journalise une erreur LuaSkin pour un fichier absent
+  local abs = hs.fs.attributes(FICHIER_ABSENCES) and hs.json.read(FICHIER_ABSENCES) or nil
   self.absences = type(abs) == "table" and abs or {}
   self.calendrier.fixerAbsences(self.absences)
   self.saisieAbsences = charger("absences.lua")(self.calendrier, self.format)

@@ -26,7 +26,7 @@ function P.positionMontants(p)
   return pos
 end
 
-local function lire() return hs.json.read(FICHIER) or {} end
+local function lire() return hs.fs.attributes(FICHIER) and hs.json.read(FICHIER) or {} end   -- absent : pas d'erreur LuaSkin
 
 -- id : identifiant d'organisation du compte
 function P.charger(id)

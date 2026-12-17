@@ -25,7 +25,8 @@ return function(CONF, releve)
     if type(t) == "table" and type(t[p.dossier]) == "table" and t[p.dossier].orgId then return t[p.dossier] end
     local suffixe = p.dossier:match("/%.claude%-([^/]+)$")
     if not suffixe then return nil end
-    local f = hs.json.read(HOME .. "/.config/claude-budget/preferences.json")
+    local chemin = HOME .. "/.config/claude-budget/preferences.json"
+    local f = hs.fs.attributes(chemin) and hs.json.read(chemin) or nil
     for id, c in pairs((type(f) == "table" and f.comptes) or {}) do
       if type(c) == "table" and type(c.organisation) == "string" and c.organisation:lower():find(suffixe:lower(), 1, true) then
         return { orgId = id, orgName = c.organisation }
