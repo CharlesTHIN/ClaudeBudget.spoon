@@ -75,6 +75,8 @@
 ---   v2.7.16 absences.json et preferences.json lus seulement s'ils existent (plus d'erreur LuaSkin sur un ordi neuf).
 ---   v2.7.17 profil déconnecté d'organisation inconnue (aucun compte affiché) : « Reconnecter le profil … » dans
 ---         l'élément provisoire « Claude ? », compte choisi accepté puis Spoon relancé.
+---   v2.7.18 préférence « Couleurs en dégradé » (Entreprise) : couleur continue vert → orange → rouge (couleurs.lua,
+---         OKLCH), accélérant à l'approche de chaque seuil ; prochain seuil indiqué dans le menu (« orange à 36 % »).
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -83,7 +85,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.17"
+obj.version = "2.7.18"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -112,6 +114,8 @@ obj.config = {
   delaiReleve      = 30,      -- secondes avant d'abandonner un relevé
   rafraichissement = 30,      -- secondes entre deux mises à jour de l'affichage
   margeVert        = 0.03,    -- vert jusqu'à +3 % au-dessus du rythme attendu
+  debutDegrade     = 0.7,     -- « Couleurs en dégradé » : vert pur jusqu'à 70 % de la limite verte
+  courbeDegrade    = 1.6,     -- « Couleurs en dégradé » : exposant de chaque tronçon (accélère vers la couleur suivante)
   seuilRougePct    = 0.20,    -- rouge au-delà de +20 % du repère ou d'une part normale (le plus grand)
   largeurJauge     = 34,      -- points
   policeChiffres   = { name = "Menlo" },          -- taille calculée (dessin.lua) ; proportions supposées de Menlo
@@ -150,8 +154,10 @@ function obj:start(config)
   self.releve = charger("releve.lua")(CONF)
   self.detection = charger("comptes.lua")(CONF, self.releve)
   self.surfaces = charger("surfaces.lua")(CONF)
-  self.dessin = charger("dessin.lua")(CONF)
+  self.couleurs = charger("couleurs.lua")
+  self.dessin = charger("dessin.lua")(CONF, self.couleurs)
   self.menu = charger("menu.lua")
+  self.menu.couleurs = self.couleurs
   self.preferences = charger("preferences.lua")
   self.diagnostic = charger("diagnostic.lua")
   self.chargeurIcones = charger("icones.lua")
@@ -444,7 +450,7 @@ function obj:_menu(c)
   }
   -- Première ligne : « Claude » d'abord, pour que l'élément reste identifiable sans l'icône Claude
   local lignes = { { "Claude · " .. c.organisation .. " · " .. mode.LIBELLE } }
-  for _, l in ipairs(mode.lignesMenu(self:_etat(c))) do lignes[#lignes + 1] = l end
+  for _, l in ipairs(mode.lignesMenu(self:_etat(c), c.prefs)) do lignes[#lignes + 1] = l end
   local d = hs.settings.get(CLE_DEBUT)
   if type(d) == "table" and d.jour == os.date("%Y-%m-%d") then
     lignes[#lignes + 1] = { string.format("Journée commencée à %02d:%02d", math.floor(d.heure), math.floor(d.heure % 1 * 60 + 0.5)) }

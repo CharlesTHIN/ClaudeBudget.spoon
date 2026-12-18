@@ -94,7 +94,7 @@ return function(CONF, calendrier, fenetres, format)
                      textePourcent = format.pourcent(100 * s.used / s.limite),
                      remplissage = s.used / s.limite, repere = repereMois,
                      seuilRouge = repereMois + math.max(repereMois * CONF.seuilRougePct, 1 / total) }
-    longue.couleur = fenetres.couleur(longue)
+    longue.couleur, longue.degre = fenetres.couleur(longue), fenetres.degre(longue)
     local courte
     if c.ouvre then
       local budget, conso = e.plafond - s.debutJour, s.used - s.debutJour
@@ -103,7 +103,7 @@ return function(CONF, calendrier, fenetres, format)
                  remplissage = budget > 0 and conso / budget or (conso > 0 and math.huge or 0),
                  repere = c.frac, seuilRouge = 1, margeAbsolue = CONF.margeVert,
                  conso = conso, budget = budget }
-      courte.couleur = fenetres.couleur(courte)
+      courte.couleur, courte.degre = fenetres.couleur(courte), fenetres.degre(courte)
     else
       courte = { texte = "repos", remplissage = 0, couleur = "gris" }
     end
@@ -111,8 +111,9 @@ return function(CONF, calendrier, fenetres, format)
     return { fenetreLongue = longue, fenetreCourte = courte }
   end
 
-  -- Lignes d'information du menu : { texte, couleur éventuelle } ; couleurs reprises des fenêtres (une seule source)
-  function E.lignesMenu(e)
+  -- Lignes d'information du menu : { texte, couleur éventuelle, degré éventuel } ; couleurs reprises des fenêtres
+  -- (une seule source). prefs.degrade : prochain seuil indiqué (« orange à 36 % », « rouge à 9,65 $ »).
+  function E.lignesMenu(e, prefs)
     local fr, L = format.fr, {}
     if not e then
       L[#L + 1] = { "Aucun relevé ce mois-ci" }
@@ -121,12 +122,26 @@ return function(CONF, calendrier, fenetres, format)
     local s, c = e.s, e.c
     local F = E.fenetres(e)
     local function etat(f) return f.couleur ~= "gris" and f.couleur or nil end
-    L[#L + 1] = { "Ce mois-ci : " .. fr(s.used, 2) .. " $ sur " .. fr(s.limite, 2) .. " $ (" .. fr(100 * s.used / s.limite, 1) .. " %)", etat(F.fenetreLongue) }
+    local function degre(f) return f.couleur ~= "gris" and f.degre or nil end
+    -- Prochain seuil, en fraction de la capacité de la fenêtre (nil : déjà rouge, ou préférence inactive)
+    local function seuil(f)
+      if not (prefs and prefs.degrade) or f.couleur == "gris" then return nil end
+      if f.couleur == "vert" then return "orange", fenetres.limiteVert(f) end
+      if f.couleur == "orange" then return "rouge", f.seuilRouge end
+    end
+    local suite = ""
+    local nom, v = seuil(F.fenetreLongue)
+    if nom then suite = " · " .. nom .. " à " .. fr(100 * v, 1) .. " %" end
+    L[#L + 1] = { "Ce mois-ci : " .. fr(s.used, 2) .. " $ sur " .. fr(s.limite, 2) .. " $ (" .. fr(100 * s.used / s.limite, 1) .. " %)" .. suite,
+                  etat(F.fenetreLongue), degre(F.fenetreLongue) }
     if e.pour then
       L[#L + 1] = { "Plafond " .. e.pour .. " : " .. fr(e.plafond, 2) .. " $" .. (s.approx and c.ouvre and " (base approximative)" or "") }
       if c.ouvre then
         local C = F.fenetreCourte
-        L[#L + 1] = { "Depuis ce matin : " .. fr(C.conso, 2) .. " $ sur " .. fr(C.budget, 2) .. " $", etat(C) }
+        local suiteJour = ""
+        local nomJ, vJ = seuil(C)
+        if nomJ and C.budget > 0 then suiteJour = " · " .. nomJ .. " à " .. fr(vJ * C.budget, 2) .. " $" end
+        L[#L + 1] = { "Depuis ce matin : " .. fr(C.conso, 2) .. " $ sur " .. fr(C.budget, 2) .. " $" .. suiteJour, etat(C), degre(C) }
       end
       L[#L + 1] = { "Jours ouvrés restants" .. (c.ouvre and " (aujourd'hui compris)" or "") .. " : " .. format.jours(e.nRestants) .. " / " .. format.jours(c.total) }
     else

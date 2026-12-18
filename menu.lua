@@ -10,8 +10,10 @@ local function couleurTexte()
   return hs.host.interfaceStyle() == "Dark" and { hex = "#F5F5F7" } or { hex = "#1D1D1F" }
 end
 
-local function ligne(items, t, etatCouleur)
-  items[#items + 1] = { title = hs.styledtext.new(t, { color = COULEURS_MENU[etatCouleur] or couleurTexte(),
+-- degre : couleur en dégradé (préférence « Couleurs en dégradé »), sinon palier etatCouleur
+local function ligne(items, t, etatCouleur, degre)
+  local c = (degre and MN.couleurs) and { hex = MN.couleurs.degrade(COULEURS_MENU, degre) } or COULEURS_MENU[etatCouleur]
+  items[#items + 1] = { title = hs.styledtext.new(t, { color = c or couleurTexte(),
     font = hs.styledtext.defaultFonts.menu }), disabled = true }
 end
 
@@ -21,7 +23,7 @@ end
 -- absences : entrée à sous-menu de saisie des absences (mode Entreprise), ou nil
 function MN.construire(lignes, actions, prefs, erreur, noms, pos, absences)
   local items = {}
-  for _, l in ipairs(lignes) do ligne(items, l[1], l[2]) end
+  for _, l in ipairs(lignes) do ligne(items, l[1], l[2], prefs.degrade and l[3] or nil) end
   if erreur then ligne(items, "Dernier relevé en échec : " .. erreur, "rouge") end
   items[#items + 1] = { title = "-" }
   if absences then
@@ -52,6 +54,9 @@ function MN.construire(lignes, actions, prefs, erreur, noms, pos, absences)
     choix("        Inversés (" .. noms.fenetreCourte .. " à l'extérieur)", prefs.inverse, "inverse", not prefs.inverse,
       f ~= "cercles" or not prefs.concentriques),
     choix("    Étoiles Claude", f == "etoiles", "forme", "etoiles"),
+    -- Entreprise seulement pour l'instant (dégradé et prochain seuil dans le menu)
+    choix("    Couleurs en dégradé, prochain seuil indiqué (Entreprise)", prefs.degrade and noms.enPourcentage,
+      "degrade", not prefs.degrade, not noms.enPourcentage),
     { title = "-" },
     titre("Montants"),
     choix("    Afficher les montants", prefs.montants, "montants", not prefs.montants),

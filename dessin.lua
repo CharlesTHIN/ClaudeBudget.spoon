@@ -19,10 +19,13 @@
 -- DejaVu Sans Mono, 2048 unités par cadratin) : haut des chiffres à 1520, bas de la virgule à −287, ascendante 1901,
 -- descendante 483.
 -- Toute consommation non nulle reste visible (largeur ou arc minimal) ; gris = relevé périmé ou absent.
+-- Préférence « Couleurs en dégradé » : couleur continue entre les trois de la palette (couleurs.lua, degré des
+-- fenêtres), au lieu des paliers.
 -- Deux palettes, choisies par sombre (préférence « Barre des menus », ou pastille) : claire pour une barre sombre,
 -- foncée pour une barre claire. Pastille (option « Pastille sombre ») : fond noir arrondi à 70 % derrière l'élément.
-return function(CONF)
+return function(CONF, couleurs)
   local D = {}
+  local degrade = couleurs.degrade
 
   -- Pour fond sombre : couleurs vives d'origine, au choix de l'utilisateur (contraste ≈ 5,4 à 7,6 sur noir)
   local CLAIRE = { vert = { hex = "#30A46C" }, orange = { hex = "#F76B15" }, rouge = { hex = "#E5484D" },
@@ -53,6 +56,11 @@ return function(CONF)
     local elements = {}
 
     local function texte(l) return (prefs.pourcentages and l.textePourcent) or l.texte end
+    -- Couleur d'une fenêtre : dégradé continu (préférence « Couleurs en dégradé », fenêtres qui ont un degré) ou palier
+    local function coul(l)
+      if prefs.degrade and l.degre and l.couleur ~= "gris" then return { hex = degrade(COULEURS, l.degre) } end
+      return COULEURS[l.couleur]
+    end
     local function largeurTexte(t, taille) return hs.drawing.getTextDrawingSize(t, { font = police, size = taille }).w end
     local function style(t, couleur, taille) return hs.styledtext.new(t, { font = { name = police, size = taille }, color = couleur }) end
 
@@ -71,7 +79,7 @@ return function(CONF)
       local r = math.max(0, math.min(1, l.remplissage)) * w
       if l.remplissage > 0 then r = math.max(r, 2) end   -- toujours visible dès qu'il y a une consommation
       if r > 0 then
-        elements[#elements + 1] = { type = "rectangle", action = "fill", fillColor = COULEURS[l.couleur],
+        elements[#elements + 1] = { type = "rectangle", action = "fill", fillColor = coul(l),
           roundedRectRadii = { xRadius = 1.5, yRadius = 1.5 }, frame = { x = x, y = y, w = r, h = 4 } }
       end
       if l.repere then
@@ -87,7 +95,7 @@ return function(CONF)
       local f = math.max(0, math.min(1, l.remplissage))
       if l.remplissage > 0 then f = math.max(f, 0.04) end
       if f > 0 then
-        elements[#elements + 1] = { type = "arc", action = "stroke", arcRadii = false, strokeColor = COULEURS[l.couleur],
+        elements[#elements + 1] = { type = "arc", action = "stroke", arcRadii = false, strokeColor = coul(l),
           strokeWidth = TRAIT, center = { x = cx, y = cy }, radius = r, startAngle = 0, endAngle = 360 * f }
       end
       if l.repere then
@@ -111,7 +119,7 @@ return function(CONF)
           cv[#cv + 1] = { type = "arc", action = "fill", arcRadii = true, fillColor = { white = 0 },
             center = { x = c, y = c }, radius = cote, startAngle = 360 * f, endAngle = 360, compositeRule = "destinationOut" }
         end
-        cv[#cv + 1] = { type = "rectangle", action = "fill", fillColor = COULEURS[l.couleur],
+        cv[#cv + 1] = { type = "rectangle", action = "fill", fillColor = coul(l),
           frame = { x = 0, y = 0, w = cote, h = cote }, compositeRule = "sourceAtop" }
       end
       if l.repere then
@@ -180,13 +188,13 @@ return function(CONF)
         x = x + w
       end
       if unique then
-        local st = style(texte(L[1]), COULEURS[L[1].couleur], taille) .. style(", ", COULEURS.repere, taille)
-                .. style(texte(L[2]), COULEURS[L[2].couleur], taille)
+        local st = style(texte(L[1]), coul(L[1]), taille) .. style(", ", COULEURS.repere, taille)
+                .. style(texte(L[2]), coul(L[2]), taille)
         colonne(nil, st, largeurTexte(texte(L[1]) .. ", " .. texte(L[2]), taille))
       else
         for i, l in ipairs(L) do
           if i == 2 then x = x + 4 end
-          colonne(i, style(texte(l), COULEURS[l.couleur], taille), largeurTexte(texte(l), taille))
+          colonne(i, style(texte(l), coul(l), taille), largeurTexte(texte(l), taille))
         end
       end
     elseif pos == "dedans" and forme == "cercles" and not unique then
@@ -200,7 +208,7 @@ return function(CONF)
       for i, l in ipairs(L) do
         if i == 2 then x = x + 1 end
         jauge(i, x, 0, H)
-        ecrire(style(texte(l), COULEURS[l.couleur], taille), x, H / 2 - CHIFFRE * taille / 2, taille, H, true)
+        ecrire(style(texte(l), coul(l), taille), x, H / 2 - CHIFFRE * taille / 2, taille, H, true)
         x = x + H
       end
     elseif forme == "barres" and not unique then
@@ -211,7 +219,7 @@ return function(CONF)
         if pos == "droite" then
           local t = texte(l)
           local w = largeurTexte(t, deuxLignes)
-          ecrire(style(t, COULEURS[l.couleur], deuxLignes), x + 4, (H - ENCRE * deuxLignes) / 2, deuxLignes, w)
+          ecrire(style(t, coul(l), deuxLignes), x + 4, (H - ENCRE * deuxLignes) / 2, deuxLignes, w)
           x = x + 4 + w + 2
         end
       end
@@ -229,7 +237,7 @@ return function(CONF)
         local w = math.max(largeurTexte(texte(L[1]), deuxLignes), largeurTexte(texte(L[2]), deuxLignes))
         -- Fenêtre courte en haut, fenêtre longue en bas
         for ligne, l in ipairs({ L[2], L[1] }) do
-          ecrire(style(texte(l), COULEURS[l.couleur], deuxLignes), x + 4, m + (ligne - 1) * (ENCRE * deuxLignes + m), deuxLignes, w)
+          ecrire(style(texte(l), coul(l), deuxLignes), x + 4, m + (ligne - 1) * (ENCRE * deuxLignes + m), deuxLignes, w)
         end
         x = x + 4 + w + 2
       end

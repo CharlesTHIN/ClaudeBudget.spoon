@@ -10,7 +10,7 @@ local DOSSIER = os.getenv("HOME") .. "/.config/claude-budget"
 local FICHIER = DOSSIER .. "/preferences.json"
 local DEFAUT = { forme = "barres", concentriques = true, inverse = false, montants = true, iconeClaude = true,
                  logosCouleur = false, fondSombre = false, barre = "sombre",
-                 pourcentages = false, barresSuperposees = true }
+                 pourcentages = false, barresSuperposees = true, degrade = false }
 -- forme : "barres", "cercles" ou "etoiles" ; positionMontants : "droite", "dessous", "dedans" ou absent (automatique :
 -- dans les cercles s'ils sont côte à côte, sinon à droite)
 
