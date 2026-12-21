@@ -112,7 +112,7 @@ return function(CONF, calendrier, fenetres, format)
   end
 
   -- Lignes d'information du menu : { texte, couleur éventuelle, degré éventuel } ; couleurs reprises des fenêtres
-  -- (une seule source). prefs.degrade : prochain seuil indiqué (« orange à 36 % », « rouge à 9,65 $ »).
+  -- (une seule source). prefs.degrade : prochain seuil indiqué, comme les montants (« orange à 144,60 $ (72,3 %) »).
   function E.lignesMenu(e, prefs)
     local fr, L = format.fr, {}
     if not e then
@@ -130,7 +130,7 @@ return function(CONF, calendrier, fenetres, format)
     end
     local suite = ""
     local nom, v = seuil(F.fenetreLongue)
-    if nom then suite = " · " .. nom .. " à " .. fr(100 * v, 1) .. " %" end
+    if nom then suite = " · " .. nom .. " à " .. fr(v * s.limite, 2) .. " $ (" .. fr(100 * v, 1) .. " %)" end
     L[#L + 1] = { "Ce mois-ci : " .. fr(s.used, 2) .. " $ sur " .. fr(s.limite, 2) .. " $ (" .. fr(100 * s.used / s.limite, 1) .. " %)" .. suite,
                   etat(F.fenetreLongue), degre(F.fenetreLongue) }
     if e.pour then
@@ -139,7 +139,9 @@ return function(CONF, calendrier, fenetres, format)
         local C = F.fenetreCourte
         local suiteJour = ""
         local nomJ, vJ = seuil(C)
-        if nomJ and C.budget > 0 then suiteJour = " · " .. nomJ .. " à " .. fr(vJ * C.budget, 2) .. " $" end
+        if nomJ and C.budget > 0 then
+          suiteJour = " · " .. nomJ .. " à " .. fr(vJ * C.budget, 2) .. " $ (" .. fr(100 * vJ, 1) .. " %)"
+        end
         L[#L + 1] = { "Depuis ce matin : " .. fr(C.conso, 2) .. " $ sur " .. fr(C.budget, 2) .. " $" .. suiteJour, etat(C), degre(C) }
       end
       L[#L + 1] = { "Jours ouvrés restants ce mois-ci" .. (c.ouvre and " (aujourd'hui compris)" or "") .. " : " .. format.jours(e.nRestants) .. " / " .. format.jours(c.total) }
