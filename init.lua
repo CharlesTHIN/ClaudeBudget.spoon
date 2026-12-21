@@ -77,6 +77,8 @@
 ---         l'élément provisoire « Claude ? », compte choisi accepté puis Spoon relancé.
 ---   v2.7.18 préférence « Couleurs en dégradé » (Entreprise) : couleur continue vert → orange → rouge (couleurs.lua,
 ---         OKLCH), accélérant à l'approche de chaque seuil ; prochain seuil indiqué dans le menu (« orange à 36 % »).
+---   v2.7.19 mode Team aligné sur le mode Entreprise : « Couleurs en dégradé » et prochain seuil, « Absences… »,
+---         jours ouvrés restants de la semaine ; libellé « Jours ouvrés restants ce mois-ci / cette semaine ».
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -85,7 +87,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.18"
+obj.version = "2.7.19"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -456,7 +458,7 @@ function obj:_menu(c)
     lignes[#lignes + 1] = { string.format("Journée commencée à %02d:%02d", math.floor(d.heure), math.floor(d.heure % 1 * 60 + 0.5)) }
   end
   return self.menu.construire(lignes, actions, c.prefs, c.erreur, mode.NOMS, self.preferences.positionMontants(c.prefs),
-    c.nomMode == "entreprise" and self:_menuAbsences(c) or nil)
+    self:_menuAbsences(c))
 end
 
 -- Absences de plusieurs jours (0, 0.5 ou 1) : enregistrées dans absences.json, puis calendrier et affichage mis à jour
@@ -469,7 +471,7 @@ function obj:_fixerAbsences(dates, valeur)
   self:maj()
 end
 
--- Entrée « Absences… » du menu (mode Entreprise) : total du mois, ouvre la fenêtre de saisie (absences.lua)
+-- Entrée « Absences… » du menu (tous les modes) : total du mois, ouvre la fenêtre de saisie (absences.lua)
 function obj:_menuAbsences(c)
   local cal, n, total = self.calendrier, os.date("*t"), 0
   for _, d in ipairs(cal.joursOuvrables(n.year, n.month)) do total = total + cal.absence(n.year, n.month, d) end

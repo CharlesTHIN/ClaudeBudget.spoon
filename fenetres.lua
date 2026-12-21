@@ -30,6 +30,14 @@ return function(CONF)
     return 1 + ((r - lv) / (lr - lv)) ^ g
   end
 
+  -- Prochain seuil d'une fenêtre : nom (« orange », « rouge ») et remplissage où il est atteint ; nil si déjà rouge
+  -- ou fenêtre grise
+  function W.prochainSeuil(f)
+    if f.couleur == "vert" then return "orange", W.limiteVert(f) end
+    if f.couleur == "orange" then return "rouge", f.seuilRouge end
+    return nil
+  end
+
   function W.couleur(f)
     if f.remplissage > f.seuilRouge then return "rouge" end
     if f.remplissage <= W.limiteVert(f) then return "vert" end

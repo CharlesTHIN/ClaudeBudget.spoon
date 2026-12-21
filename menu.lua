@@ -54,9 +54,7 @@ function MN.construire(lignes, actions, prefs, erreur, noms, pos, absences)
     choix("        Inversés (" .. noms.fenetreCourte .. " à l'extérieur)", prefs.inverse, "inverse", not prefs.inverse,
       f ~= "cercles" or not prefs.concentriques),
     choix("    Étoiles Claude", f == "etoiles", "forme", "etoiles"),
-    -- Entreprise seulement pour l'instant (dégradé et prochain seuil dans le menu)
-    choix("    Couleurs en dégradé, prochain seuil indiqué (Entreprise)", prefs.degrade and noms.enPourcentage,
-      "degrade", not prefs.degrade, not noms.enPourcentage),
+    choix("    Couleurs en dégradé, prochain seuil indiqué", prefs.degrade, "degrade", not prefs.degrade),
     { title = "-" },
     titre("Montants"),
     choix("    Afficher les montants", prefs.montants, "montants", not prefs.montants),

@@ -125,9 +125,8 @@ return function(CONF, calendrier, fenetres, format)
     local function degre(f) return f.couleur ~= "gris" and f.degre or nil end
     -- Prochain seuil, en fraction de la capacité de la fenêtre (nil : déjà rouge, ou préférence inactive)
     local function seuil(f)
-      if not (prefs and prefs.degrade) or f.couleur == "gris" then return nil end
-      if f.couleur == "vert" then return "orange", fenetres.limiteVert(f) end
-      if f.couleur == "orange" then return "rouge", f.seuilRouge end
+      if not (prefs and prefs.degrade) then return nil end
+      return fenetres.prochainSeuil(f)
     end
     local suite = ""
     local nom, v = seuil(F.fenetreLongue)
@@ -143,7 +142,7 @@ return function(CONF, calendrier, fenetres, format)
         if nomJ and C.budget > 0 then suiteJour = " · " .. nomJ .. " à " .. fr(vJ * C.budget, 2) .. " $" end
         L[#L + 1] = { "Depuis ce matin : " .. fr(C.conso, 2) .. " $ sur " .. fr(C.budget, 2) .. " $" .. suiteJour, etat(C), degre(C) }
       end
-      L[#L + 1] = { "Jours ouvrés restants" .. (c.ouvre and " (aujourd'hui compris)" or "") .. " : " .. format.jours(e.nRestants) .. " / " .. format.jours(c.total) }
+      L[#L + 1] = { "Jours ouvrés restants ce mois-ci" .. (c.ouvre and " (aujourd'hui compris)" or "") .. " : " .. format.jours(e.nRestants) .. " / " .. format.jours(c.total) }
     else
       L[#L + 1] = { "Plus aucun jour ouvré ce mois-ci" }
     end

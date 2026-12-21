@@ -76,7 +76,7 @@ return function(CONF, calendrier, fenetres, format)
       end
       longue = { texte = format.pourcent(w.pct), remplissage = w.pct / 100, repere = repere,
                  seuilRouge = seuil(repere, partNormale), debut = debut, fin = w.fin }
-      longue.couleur = fenetres.couleur(longue)
+      longue.couleur, longue.degre = fenetres.couleur(longue), fenetres.degre(longue)
     else
       longue = inactive(w)
     end
@@ -89,7 +89,7 @@ return function(CONF, calendrier, fenetres, format)
       local repere = duree > 0 and math.max(0, math.min(1, calendrier.horsPause(debut, t) / duree)) or 1
       courte = { texte = format.pourcent(x.pct), remplissage = x.pct / 100, repere = repere,
                  seuilRouge = seuil(repere, 1 / 5), margeAbsolue = CONF.margeVert, debut = debut, fin = x.fin }
-      courte.couleur = fenetres.couleur(courte)
+      courte.couleur, courte.degre = fenetres.couleur(courte), fenetres.degre(courte)
     else
       courte = inactive(x)
     end
@@ -98,8 +98,11 @@ return function(CONF, calendrier, fenetres, format)
     return { fenetreLongue = longue, fenetreCourte = courte }
   end
 
-  -- Lignes d'information du menu : { texte, couleur éventuelle } ; couleurs reprises des fenêtres
-  function T.lignesMenu(e)
+  -- Lignes d'information du menu, dans le même ordre et avec les mêmes formulations que le mode Entreprise :
+  -- { texte, couleur éventuelle, degré éventuel } ; couleurs reprises des fenêtres. prefs.degrade : prochain seuil
+  -- indiqué (« rouge à 47,4 % »). Jours ouvrés de la semaine glissante comptés comme ceux du mois (absences et
+  -- demi-journées comprises).
+  function T.lignesMenu(e, prefs)
     local L = {}
     if not e then
       L[#L + 1] = { "Aucun relevé" }
@@ -108,14 +111,42 @@ return function(CONF, calendrier, fenetres, format)
     local F = T.fenetres(e)
     local longue, courte = F.fenetreLongue, F.fenetreCourte
     local function etat(f) return f.couleur ~= "gris" and f.couleur or nil end
-    L[#L + 1] = { "Cette semaine : " .. longue.texte, etat(longue) }
+    local function degre(f) return f.couleur ~= "gris" and f.degre or nil end
+    local function suite(f)
+      if not (prefs and prefs.degrade) then return "" end
+      local nom, v = fenetres.prochainSeuil(f)
+      return nom and (" · " .. nom .. " à " .. format.fr(100 * v, 1) .. " %") or ""
+    end
+    L[#L + 1] = { "Cette semaine : " .. longue.texte .. suite(longue), etat(longue), degre(longue) }
     if courte.debut then
-      L[#L + 1] = { "Depuis " .. os.date("%H:%M", courte.debut) .. " : " .. courte.texte, etat(courte) }
+      L[#L + 1] = { "Depuis " .. os.date("%H:%M", courte.debut) .. " : " .. courte.texte .. suite(courte), etat(courte),
+                    degre(courte) }
       L[#L + 1] = { "Fin de la session : " .. os.date("%H:%M", courte.fin) }
     else
       L[#L + 1] = { "Aucune session en cours" }
     end
-    if longue.fin then L[#L + 1] = { "Remise à zéro de la semaine : " .. calendrier.jourHeure(longue.fin) } end
+    if longue.fin then
+      L[#L + 1] = { "Remise à zéro de la semaine : " .. calendrier.jourHeure(longue.fin) }
+      -- Jours de la semaine glissante : poids des jours (1, ½ ou 0, comme dans le mode Entreprise) dont le milieu de
+      -- la journée de travail tombe dans la fenêtre ; restants = aujourd'hui compris
+      local n = os.date("*t", e.t)
+      local milieu = (CONF.heureDebut + CONF.heureFin) / 2
+      local total, restants = 0, 0
+      local d = os.date("*t", longue.debut)
+      for i = 0, 8 do
+        local j = os.date("*t", os.time({ year = d.year, month = d.month, day = d.day + i, hour = 12 }))
+        local m = os.time({ year = j.year, month = j.month, day = j.day, hour = 0 }) + milieu * 3600
+        if m >= longue.debut and m < longue.fin then
+          local p = calendrier.poids(j.year, j.month, j.day)
+          total = total + p
+          if os.time({ year = j.year, month = j.month, day = j.day, hour = 12 })
+             >= os.time({ year = n.year, month = n.month, day = n.day, hour = 12 }) then restants = restants + p end
+        end
+      end
+      local ouvre = calendrier.estOuvre(n.year, n.month, n.day)
+      L[#L + 1] = { "Jours ouvrés restants cette semaine" .. (ouvre and " (aujourd'hui compris)" or "") .. " : "
+        .. format.jours(restants) .. " / " .. format.jours(total) }
+    end
     L[#L + 1] = { "Relevé de " .. os.date("%H:%M", e.s.ts) .. (e.perime and " (périmé)" or "") }
     return L
   end
