@@ -148,7 +148,7 @@ return function(CONF, calendrier, fenetres, format)
     else
       L[#L + 1] = { "Plus aucun jour ouvré ce mois-ci" }
     end
-    L[#L + 1] = { "Relevé de " .. os.date("%H:%M", s.ts) .. (e.perime and " (périmé)" or "") }
+    L[#L + 1] = { calendrier.dateReleve(s.ts) .. (e.perime and " (périmé)" or "") }
     return L
   end
 

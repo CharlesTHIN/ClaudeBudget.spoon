@@ -147,7 +147,7 @@ return function(CONF, calendrier, fenetres, format)
       L[#L + 1] = { "Jours ouvrés restants cette semaine" .. (ouvre and " (aujourd'hui compris)" or "") .. " : "
         .. format.jours(restants) .. " / " .. format.jours(total) }
     end
-    L[#L + 1] = { "Relevé de " .. os.date("%H:%M", e.s.ts) .. (e.perime and " (périmé)" or "") }
+    L[#L + 1] = { calendrier.dateReleve(e.s.ts) .. (e.perime and " (périmé)" or "") }
     return L
   end
 

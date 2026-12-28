@@ -80,6 +80,7 @@
 ---   v2.7.19 mode Team aligné sur le mode Entreprise : « Couleurs en dégradé » et prochain seuil, « Absences… »,
 ---         jours ouvrés restants de la semaine ; libellé « Jours ouvrés restants ce mois-ci / cette semaine ».
 ---   v2.7.20 Entreprise : prochain seuil au format des montants, « orange à 144,60 $ (72,3 %) ».
+---   v2.7.21 relevé d'un autre jour daté dans le menu (« Relevé du jeu. 24/12 à 16:54 »).
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -88,7 +89,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.20"
+obj.version = "2.7.21"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"

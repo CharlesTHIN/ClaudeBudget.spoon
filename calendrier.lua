@@ -181,6 +181,12 @@ return function(CONF)
     return JOURS[j.wday] .. " " .. j.day .. "/" .. j.month .. " à " .. os.date("%H:%M", t)
   end
 
+  -- « Relevé de 16:54 » le jour même, sinon « Relevé du jeu. 24/12 à 16:54 » (un relevé ancien doit se voir)
+  function C.dateReleve(t)
+    if os.date("%Y-%m-%d", t) == os.date("%Y-%m-%d") then return "Relevé de " .. os.date("%H:%M", t) end
+    return "Relevé du " .. C.jourHeure(t)
+  end
+
   function C.nomJour(c, d)
     local w = os.date("*t", midi(c.n.year, c.n.month, d)).wday
     return JOURS[w] .. " " .. d .. "/" .. c.n.month
