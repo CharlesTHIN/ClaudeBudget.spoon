@@ -47,6 +47,21 @@ return function(CONF)
     return tache
   end
 
+  -- Arrêt d'une tâche : SIGTERM, puis SIGKILL si elle tourne encore 2 s plus tard (un relevé figé par une mise en
+  -- veille ignorait SIGTERM et bloquait tous les relevés suivants du compte, constaté du 23 au 28/12/2026)
+  function R.arreter(tache)
+    if not (tache and tache:isRunning()) then return end
+    local ok, pid = pcall(function() return tache:pid() end)
+    if not ok then pid = nil end
+    tache:terminate()
+    hs.timer.doAfter(2, function()
+      if tache:isRunning() and pid then
+        print("ClaudeBudget : relevé figé arrêté de force (processus " .. pid .. ")")
+        os.execute("/bin/kill -9 " .. pid .. " 2>/dev/null")
+      end
+    end)
+  end
+
   -- rappel(reponse, erreur) : reponse = { rateLimits, typeAbonnement } ou nil, erreur = texte ou nil
   -- dossierConfig : dossier de profil Claude Code (CLAUDE_CONFIG_DIR), nil = profil par défaut
   function R.lancer(dossierConfig, rappel)
@@ -56,7 +71,7 @@ return function(CONF)
       if fini then return end
       fini = true
       if delai then delai:stop() end
-      if tache and tache:isRunning() then tache:terminate() end
+      R.arreter(tache)
       rappel(reponse, erreur)
     end
     tache = hs.task.new("/bin/zsh",

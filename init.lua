@@ -81,6 +81,8 @@
 ---         jours ouvrés restants de la semaine ; libellé « Jours ouvrés restants ce mois-ci / cette semaine ».
 ---   v2.7.20 Entreprise : prochain seuil au format des montants, « orange à 144,60 $ (72,3 %) ».
 ---   v2.7.21 relevé d'un autre jour daté dans le menu (« Relevé du jeu. 24/12 à 16:54 »).
+---   v2.7.22 relevé figé (SIGTERM ignoré, tous les relevés suivants bloqués) : arrêt forcé après 2 s, et relance si un
+---         relevé dure plus que le délai de garde + 10 s ; année dans la date d'un relevé ancien.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -89,7 +91,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.21"
+obj.version = "2.7.22"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -223,9 +225,8 @@ function obj:stop()
     for _, k in ipairs({ "timerDepart", "timerReleve", "delaiConnexion" }) do
       if c[k] then c[k]:stop(); c[k] = nil end
     end
-    for _, k in ipairs({ "tache", "connexion" }) do
-      if c[k] and c[k]:isRunning() then c[k]:terminate() end
-    end
+    self.releve.arreter(c.tache)
+    if c.connexion and c.connexion:isRunning() then c.connexion:terminate() end
     if c.barre then c.barre:delete(); c.barre = nil end
   end
   self.comptes = nil
@@ -394,8 +395,14 @@ function obj:actualiser(c)
     for _, x in ipairs(self.comptes or {}) do self:actualiser(x) end
     return
   end
-  if c.tache and c.tache:isRunning() then return end
+  if c.tache and c.tache:isRunning() then
+    -- Relevé en cours depuis plus que le délai de garde (+ 10 s) : figé, arrêté de force, puis relance
+    if os.time() - (c.tacheDebut or 0) <= self.config.delaiReleve + 10 then return end
+    self.releve.arreter(c.tache)
+    c.tache = nil
+  end
   if self.enVeille then return end   -- veille ou réveil de maintenance : voir start()
+  c.tacheDebut = os.time()
   c.tache = self.releve.lancer(c.dossierConfig, function(reponse, erreur)
     c.deconnecte = (erreur == self.releve.DECONNECTE)
     if reponse then
