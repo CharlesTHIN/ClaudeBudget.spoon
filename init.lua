@@ -81,7 +81,7 @@
 ---         jours ouvrés restants de la semaine ; libellé « Jours ouvrés restants ce mois-ci / cette semaine ».
 ---   v2.7.20 Entreprise : prochain seuil au format des montants, « orange à 144,60 $ (72,3 %) ».
 ---   v2.7.21 relevé d'un autre jour daté dans le menu (« Relevé du jeu. 24/12 à 16:54 »).
----   v2.7.22 relevé figé (SIGTERM ignoré, tous les relevés suivants bloqués) : arrêt forcé après 2 s, et relance si un
+---   v2.7.22 précaution contre un relevé qui ignorerait SIGTERM : arrêt forcé après 2 s, et relance si un
 ---         relevé dure plus que le délai de garde + 10 s ; année dans la date d'un relevé ancien.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par

@@ -47,8 +47,8 @@ return function(CONF)
     return tache
   end
 
-  -- Arrêt d'une tâche : SIGTERM, puis SIGKILL si elle tourne encore 2 s plus tard (un relevé figé par une mise en
-  -- veille ignorait SIGTERM et bloquait tous les relevés suivants du compte, constaté du 23 au 28/12/2026)
+  -- Arrêt d'une tâche : SIGTERM, puis SIGKILL si elle tourne encore 2 s plus tard (précaution : une tâche qui
+  -- ignorerait SIGTERM bloquerait tous les relevés suivants du compte ; cas non constaté)
   function R.arreter(tache)
     if not (tache and tache:isRunning()) then return end
     local ok, pid = pcall(function() return tache:pid() end)
