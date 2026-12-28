@@ -83,6 +83,8 @@
 ---   v2.7.21 relevé d'un autre jour daté dans le menu (« Relevé du jeu. 24/12 à 16:54 »).
 ---   v2.7.22 précaution contre un relevé qui ignorerait SIGTERM : arrêt forcé après 2 s, et relance si un
 ---         relevé dure plus que le délai de garde + 10 s ; année dans la date d'un relevé ancien.
+---   v2.7.23 fenêtres non bloquantes (dialogue.lua) pour la reconnexion et la vérification : une fenêtre modale oubliée
+---         empêchait probablement les relevés d'aboutir ; la fenêtre d'attente de la reconnexion se ferme seule.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -91,7 +93,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.22"
+obj.version = "2.7.23"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -177,6 +179,7 @@ function obj:start(config)
   self.absences = type(abs) == "table" and abs or {}
   self.calendrier.fixerAbsences(self.absences)
   self.saisieAbsences = charger("absences.lua")(self.calendrier, self.format)
+  self.dialogue = charger("dialogue.lua")()
 
   -- Élément provisoire pendant la recherche des comptes (remplacé ensuite, ou gardé si aucun compte)
   self.barreAttente = hs.menubar.new()
@@ -220,6 +223,7 @@ function obj:stop()
   if self.timer then self.timer:stop(); self.timer = nil end
   if self.veille then self.veille:stop(); self.veille = nil end
   if self.saisieAbsences then self.saisieAbsences.fermer() end
+  if self.dialogue then self.dialogue.fermer() end
   if self.reprise then self.reprise:stop(); self.reprise = nil end
   for _, c in ipairs(self.comptes or {}) do
     for _, k in ipairs({ "timerDepart", "timerReleve", "delaiConnexion" }) do
@@ -494,22 +498,35 @@ end
 --- ClaudeBudget:reconnecter(compte)
 --- Method
 --- Reconnexion guidée d'un profil Claude Code déconnecté : explications, « claude auth login » lancé en arrière-plan,
---- page de connexion ouverte dans la surface du compte (profil Chrome de la PWA, sinon navigateur par défaut), code
---- de connexion demandé si la page en affiche un, puis vérification de l'organisation obtenue.
+--- page de connexion ouverte dans la surface du compte (profil Chrome de la PWA, sinon navigateur par défaut), champ
+--- pour le code de connexion si la page en affiche un, puis vérification de l'organisation obtenue. Fenêtres non
+--- bloquantes (dialogue.lua) ; celle d'attente se ferme seule à la fin de la connexion.
 function obj:reconnecter(c)
-  if c.connexion and c.connexion:isRunning() then return end
+  if c.connexion and c.connexion:isRunning() then return self:_codeConnexion(c) end   -- fenêtre d'attente rappelée
   local s = not c.inconnu and self:_surface(c) or nil
   local navigateur = (s and s.navigateur and s.profil) and s or nil   -- surface de navigateur (PWA ou onglet)
   local ou = navigateur and (navigateur.navigateur .. ", " .. navigateur.profil) or "le navigateur par défaut"
   local compte = c.organisation .. (c.email and (", " .. c.email) or "")
-  local r = hs.dialog.blockAlert(c.inconnu and "Reconnecter le profil Claude Code" or ("Reconnecter Claude Code au compte " .. c.nom),
-    "La page de connexion claude.ai va s'ouvrir (" .. ou .. ").\n\n"
+  self.dialogue.ouvrir({ ancre = self:_ancre(c), boutons = { "Annuler", "Continuer" },
+    titre = c.inconnu and "Reconnecter le profil Claude Code" or ("Reconnecter Claude Code au compte " .. c.nom),
+    texte = "La page de connexion claude.ai va s'ouvrir (" .. ou .. ").\n\n"
     .. (c.inconnu and "1. Se connecter au compte claude.ai voulu pour ce profil.\n"
                    or ("1. Se connecter au compte " .. compte .. ", et à aucun autre.\n"))
     .. "2. Autoriser Claude Code.\n"
-    .. "3. Revenir ici : une fenêtre demandera le code de connexion, si la page en affiche un.\n\n"
-    .. "Profil Claude Code : " .. c.dossier, "Continuer", "Annuler")
-  if r ~= "Continuer" then return end
+    .. "3. Si la page affiche un code, le coller dans la fenêtre qui s'ouvrira ici.\n\n"
+    .. "Profil Claude Code : " .. c.dossier,
+    action = function(b) if b == "Continuer" then self:_lancerConnexion(c, navigateur) end end })
+end
+
+-- Cadre de l'élément du compte dans la barre des menus (nil s'il n'en a pas)
+function obj:_ancre(c)
+  local ok, a = pcall(function() return c.barre:frame() end)
+  return ok and a or nil
+end
+
+function obj:_lancerConnexion(c, navigateur)
+  if c.connexion and c.connexion:isRunning() then return end
+  c.abandon = nil
   -- Page de connexion : Claude Code passe l'adresse complète (retour automatique vers Claude Code) à BROWSER, ici
   -- ouvrir-connexion.sh, qui l'ouvre dans le profil de navigateur du compte. L'adresse affichée par Claude Code est
   -- une forme courte entourée de codes de lien de terminal (OSC 8) : seulement en secours, nettoyée, si le script n'a
@@ -550,7 +567,8 @@ function obj:reconnecter(c)
     { "-lc", env .. " " .. self.releve.commande(c.dossierConfig, args) })
   if not c.connexion or not c.connexion:start() then
     c.connexion = nil
-    hs.dialog.blockAlert("Reconnexion impossible", "Claude Code n'a pas pu être lancé.", "OK")
+    self.dialogue.ouvrir({ titre = "Reconnexion impossible", texte = "Claude Code n'a pas pu être lancé.",
+      boutons = { "OK" }, ancre = self:_ancre(c) })
     return
   end
   c.delaiConnexion = hs.timer.doAfter(600, function()   -- abandon après 10 minutes
@@ -558,24 +576,31 @@ function obj:reconnecter(c)
   end)
 end
 
--- Code de connexion (affiché par la page quand le retour automatique vers Claude Code n'a pas lieu)
+-- Fenêtre d'attente, avec champ pour le code (affiché par la page quand le retour automatique vers Claude Code n'a pas
+-- lieu). Fermée par _finConnexion ; la fermer à la main n'interrompt pas la connexion (« Reconnecter… » la rappelle).
 function obj:_codeConnexion(c)
   if not (c.connexion and c.connexion:isRunning()) then return end
-  local bouton, code = hs.dialog.textPrompt("Reconnexion " .. c.nom,
-    "Une fois Claude Code autorisé dans le navigateur :\n"
-    .. "• si la page affiche un code, le coller ici puis « Valider » ;\n"
-    .. "• sinon, « Valider » sans rien saisir.", "", "Valider", "Abandonner")
-  if not (c.connexion and c.connexion:isRunning()) then return end
-  if bouton ~= "Valider" then return c.connexion:terminate() end
-  code = (code or ""):gsub("%s", "")
-  if #code > 0 then c.connexion:setInput(code .. "\n") end
-  -- Sans code ni retour automatique, la commande attendrait : vérification dans 20 s au plus tard
-  hs.timer.doAfter(20, function() if c.connexion and c.connexion:isRunning() then c.connexion:terminate() end end)
+  self.dialogue.ouvrir({ titre = "Reconnexion " .. c.nom, ancre = self:_ancre(c), discret = true,
+    texte = "Connexion en attente dans le navigateur. Cette fenêtre se fermera seule une fois Claude Code autorisé.\n\n"
+      .. "Si la page affiche un code, le coller ici :",
+    champ = "Code de connexion", boutons = { "Abandonner", "Valider le code" },
+    action = function(bouton, code)
+      if not (c.connexion and c.connexion:isRunning()) then return end
+      if bouton == "Abandonner" then
+        c.abandon = true
+        return c.connexion:terminate()
+      end
+      local connexion = c.connexion
+      connexion:setInput(code:gsub("%s", "") .. "\n")
+      -- Code refusé : la commande attendrait ; vérification dans 20 s au plus tard
+      hs.timer.doAfter(20, function() if connexion:isRunning() then connexion:terminate() end end)
+    end })
 end
 
 -- Fin de « claude auth login » : organisation obtenue vérifiée par « claude auth status »
 function obj:_finConnexion(c, sortie)
   c.connexion = nil
+  self.dialogue.fermer()
   if c.delaiConnexion then c.delaiConnexion:stop(); c.delaiConnexion = nil end
   self.releve.executer(c.dossierConfig, "auth status", function(_, s)
     s = (s or ""):match("^%s*(.-)%s*$")
@@ -595,13 +620,14 @@ function obj:_finConnexion(c, sortie)
     elseif j.loggedIn then
       -- Mauvais compte : profil déconnecté aussitôt, pour ne pas mélanger les comptes
       self.releve.executer(c.dossierConfig, "auth logout", function() end)
-      hs.dialog.blockAlert("Mauvais compte", "Le profil " .. c.dossier .. " s'est connecté à " .. tostring(j.orgName)
+      self.dialogue.ouvrir({ titre = "Mauvais compte", boutons = { "OK" }, ancre = self:_ancre(c), texte = "Le profil " .. c.dossier .. " s'est connecté à " .. tostring(j.orgName)
         .. " (" .. tostring(j.email) .. ") au lieu de " .. c.organisation .. ".\n\nIl a été déconnecté : recommencer "
-        .. "avec « Reconnecter… » en choisissant le compte " .. c.organisation .. ".", "OK")
-    else
+        .. "avec « Reconnecter… » en choisissant le compte " .. c.organisation .. "." })
+    elseif not c.abandon then
       local fin = sortie:gsub("https://%S+", "[adresse]"):sub(-300)
-      hs.dialog.blockAlert("Reconnexion non aboutie", "Claude Code n'est toujours pas connecté au compte " .. c.nom
-        .. ".\n\nDernières lignes de Claude Code :\n" .. fin, "OK")
+      self.dialogue.ouvrir({ titre = "Reconnexion non aboutie", boutons = { "OK" }, ancre = self:_ancre(c),
+        texte = "Claude Code n'est toujours pas connecté au compte " .. c.nom
+        .. ".\n\nDernières lignes de Claude Code :\n" .. fin })
     end
     if not c.inconnu then self:maj(c) end
   end)
@@ -638,8 +664,9 @@ function obj:verifier()
         maintenant = os.time(), format = self.format,
       })
       print("ClaudeBudget : vérification de l'installation\n" .. texte)
-      local bouton = hs.dialog.blockAlert("ClaudeBudget : vérification de l'installation", texte, "OK", "Copier")
-      if bouton == "Copier" then hs.pasteboard.setContents(texte) end
+      self.dialogue.ouvrir({ titre = "ClaudeBudget : vérification de l'installation", texte = texte, mono = true,
+        largeur = 720, boutons = { "Copier", "OK" },
+        action = function(b) if b == "Copier" then hs.pasteboard.setContents(texte) end end })
     end)
   end)
 end

@@ -54,6 +54,7 @@ spoon.ClaudeBudget:start()
 | `diagnostic.lua` | Rapport « Vérifier l'installation » (pur) |
 | `icones.lua` | Silhouettes blanches des icônes du dossier `icones/` |
 | `dessin.lua` | Rendu de l'élément de la barre des menus |
+| `dialogue.lua` | Fenêtre de dialogue non bloquante (reconnexion, vérification) |
 | `menu.lua` | Menu déroulant et sous-menu Préférences |
 
 Les modules marqués « pur » ne dépendent pas de Hammerspoon et se testent avec un interpréteur Lua ordinaire.
