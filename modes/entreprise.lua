@@ -24,7 +24,8 @@
 -- Dépenses bloquées (limite de l'organisation ou de l'utilisateur) : signalées par get_usage (spend_limit_reached,
 -- disabled_reason, enabled), ou déduites d'un cumul qui retombe à 0 en cours de mois (constaté le 29/12/2026, limite
 -- de l'organisation atteinte : 0 $ après 176,43 $). Les dernières valeurs valables sont gardées ; s.blocage =
--- { texte, deduit } ; barre : « stop », jauges rouges ; notification macOS à l'entrée et à la sortie (init.lua).
+-- { texte, deduit } ; barre : « stop » et jauge du jour rouge ; la jauge du mois reste celle du budget individuel, que
+-- la limite de l'organisation n'entame pas ; notification macOS à l'entrée et à la sortie (init.lua).
 return function(CONF, calendrier, fenetres, format)
   local E = {}
 
@@ -59,7 +60,8 @@ return function(CONF, calendrier, fenetres, format)
     if raison then
       blocage = RAISONS[raison] or ("motif « " .. raison .. " »")
     elseif x.spend_limit_reached == true then
-      blocage = "limite de dépenses atteinte"
+      blocage = (used and limite and used >= limite) and "votre limite individuelle est atteinte"
+        or "limite de dépenses atteinte"
     elseif x.is_enabled == false or sp.enabled == false then
       blocage = "dépenses désactivées"
     end
@@ -164,7 +166,6 @@ return function(CONF, calendrier, fenetres, format)
     if s.blocage then
       courte = { texte = "stop", textePourcent = "stop", remplissage = 1, couleur = "rouge", degre = 2,
                  conso = s.used - s.debutJour, budget = courte.budget or 0 }
-      longue.remplissage, longue.couleur, longue.degre = 1, "rouge", 2
     end
     if e.perime then longue.couleur, courte.couleur = "gris", "gris" end
     return { fenetreLongue = longue, fenetreCourte = courte }
@@ -189,8 +190,9 @@ return function(CONF, calendrier, fenetres, format)
     end
     if s.blocage then
       L[#L + 1] = { "Dépenses bloquées : " .. s.blocage.texte, "rouge" }
-      L[#L + 1] = { "Ce mois-ci : " .. (s.auMoins and "au moins " or "") .. fr(s.used, 2) .. " $ sur " .. fr(s.limite, 2)
-        .. " $ (dernière valeur connue)" }
+      L[#L + 1] = { "Votre budget ce mois-ci : " .. (s.auMoins and "au moins " or "") .. fr(s.used, 2) .. " $ sur " .. fr(s.limite, 2)
+        .. " $ (dernière valeur connue)", etat(F.fenetreLongue),
+        degre(F.fenetreLongue) }
       if c.ouvre and not s.auMoins then
         L[#L + 1] = { "Depuis ce matin : " .. fr(F.fenetreCourte.conso, 2) .. " $" }
       end
