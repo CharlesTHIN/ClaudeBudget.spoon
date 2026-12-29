@@ -85,6 +85,8 @@
 ---         relevé dure plus que le délai de garde + 10 s ; année dans la date d'un relevé ancien.
 ---   v2.7.23 fenêtres non bloquantes (dialogue.lua) pour la reconnexion et la vérification : une fenêtre modale oubliée
 ---         empêchait probablement les relevés d'aboutir ; la fenêtre d'attente de la reconnexion se ferme seule.
+---   v2.7.24 Entreprise : dépenses bloquées (limite atteinte) signalées par une notification, « stop » dans la barre et
+---         une ligne rouge ; dernières valeurs valables gardées au lieu d'un cumul à 0 $ (« -1497% »).
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -93,7 +95,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.23"
+obj.version = "2.7.24"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
@@ -391,6 +393,17 @@ function obj:maj(c)
   end
 end
 
+-- Notification macOS au passage de « dépenses possibles » à « bloquées », et inversement (une seule fois : l'état est
+-- mémorisé avec le relevé, donc un rechargement ne la répète pas)
+function obj:_notifierBlocage(c, avant, apres)
+  if (avant ~= nil) == (apres ~= nil) then return end
+  hs.notify.new({
+    title = "Claude · " .. c.nom,
+    informativeText = apres and ("Dépenses bloquées : " .. apres.texte .. ".") or "Dépenses de nouveau possibles.",
+    withdrawAfter = 0,
+  }):send()
+end
+
 --- ClaudeBudget:actualiser([compte])
 --- Method
 --- Lance un relevé immédiat d'un compte, ou de tous (ignoré pour un compte dont un relevé est en cours).
@@ -416,8 +429,10 @@ function obj:actualiser(c)
       if v then
         local s = hs.settings.get(c.cle)
         if type(s) ~= "table" or (s.mode and s.mode ~= c.nomMode) then s = nil end
+        local avant = s and s.blocage
         s = mode.memoriser(s, v, os.time())
         s.mode = c.nomMode
+        self:_notifierBlocage(c, avant, s.blocage)
         hs.settings.set(c.cle, s)
         c.dernierReleve = s.ts
       else

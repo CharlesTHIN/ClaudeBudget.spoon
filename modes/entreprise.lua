@@ -20,8 +20,21 @@
 --   (1 ÷ jours ouvrés du mois).
 --   Lecture équivalente : les parts des jours à venir restent-elles au moins égales à la part normale ?
 --   Distinct de la couleur du jour : une journée peut dépasser sa part sans mettre le mois en danger.
+--
+-- Dépenses bloquées (limite de l'organisation ou de l'utilisateur) : signalées par get_usage (spend_limit_reached,
+-- disabled_reason, enabled), ou déduites d'un cumul qui retombe à 0 en cours de mois (constaté le 29/12/2026, limite
+-- de l'organisation atteinte : 0 $ après 176,43 $). Les dernières valeurs valables sont gardées ; s.blocage =
+-- { texte, deduit } ; barre : « stop », jauges rouges ; notification macOS à l'entrée et à la sortie (init.lua).
 return function(CONF, calendrier, fenetres, format)
   local E = {}
+
+  -- Codes disabled_reason en clair ; code inconnu : affiché tel quel
+  local RAISONS = {
+    org_level_disabled = "dépenses désactivées par l'organisation",
+    org_level_disabled_until = "limite mensuelle de l'organisation atteinte",
+    member_level_disabled = "dépenses désactivées pour ce compte",
+    out_of_credits = "crédits épuisés",
+  }
 
   E.LIBELLE = "Entreprise"
   E.NOMS = { fenetreLongue = "mois", fenetreCourte = "jour", valeurs = "montants", enPourcentage = true }
@@ -39,13 +52,26 @@ return function(CONF, calendrier, fenetres, format)
       used = rl.extra_usage.used_credits / div
       limite = rl.extra_usage.monthly_limit and rl.extra_usage.monthly_limit / div
     end
-    if used then return { used = used, limite = limite or CONF.budgetParDefaut } end
+    local x, sp = rl and rl.extra_usage or {}, rl and rl.spend or {}
+    local raison = type(x.disabled_reason) == "string" and x.disabled_reason
+                or type(sp.disabled_reason) == "string" and sp.disabled_reason or nil
+    local blocage
+    if raison then
+      blocage = RAISONS[raison] or ("motif « " .. raison .. " »")
+    elseif x.spend_limit_reached == true then
+      blocage = "limite de dépenses atteinte"
+    elseif x.is_enabled == false or sp.enabled == false then
+      blocage = "dépenses désactivées"
+    end
+    if used or blocage then
+      return { used = used or 0, limite = limite, blocage = blocage and { texte = blocage } or nil }
+    end
   end
 
   -- Mise à jour de l'état mémorisé : base du matin (dernier relevé de la veille), remise à zéro mensuelle
   -- v : valeurs extraites ({ used, limite }) ; ts : heure du relevé
   function E.memoriser(s, v, ts)
-    local used, limite = v.used, v.limite
+    local used, limite = v.used, v.limite or (s and s.limite) or CONF.budgetParDefaut
     local mois, jour = os.date("!%Y-%m", ts), os.date("%Y-%m-%d", ts)
     if not s or not s.mois then
       s = { mois = mois, jour = jour, debutJour = used, approx = true }   -- premier relevé : base approximative
@@ -54,8 +80,36 @@ return function(CONF, calendrier, fenetres, format)
     elseif s.jour ~= jour then
       s.jour, s.debutJour, s.approx = jour, s.used or used, false         -- nouveau jour : base = dernier relevé
     end
-    s.used, s.limite, s.ts = used, limite, ts
+    s.ts = ts
+    local connu = math.max(s.used or 0, s.debutJour)   -- dernier cumul valable du mois
+    local blocage = v.blocage
+    if not blocage and used == 0 and connu > 0 then
+      blocage = { texte = "cumul retombé à 0 $, limite de l'organisation sans doute atteinte", deduit = true }
+    end
+    s.blocage = blocage
+    if blocage and used < connu then
+      -- Valeur sans signification : dernier cumul gardé (minimum si le relevé d'avant avait déjà été perdu)
+      if (s.used or 0) < s.debutJour then s.auMoins = true end
+      s.used, s.limite = connu, s.limite or limite
+      return s
+    end
+    if used < 0.5 * s.debutJour then s.debutJour, s.approx = used, true end   -- vraie remise à zéro en cours de mois
+    s.used, s.limite, s.auMoins = used, limite, nil
     return s
+  end
+
+  -- Remise à zéro suivante : le 1er du mois à 00 h UTC
+  function E.finMois(t)
+    local u = os.date("!*t", t)
+    local function jour0(a, m)   -- 00 h UTC le 1er du mois, en temps Unix (calcul des jours civils)
+      if m > 12 then a, m = a + 1, 1 end
+      local y = m <= 2 and a - 1 or a
+      local ere = y // 400
+      local yoe = y - ere * 400
+      local doy = (153 * (m + (m > 2 and -3 or 9)) + 2) // 5
+      return (ere * 146097 + yoe * 365 + yoe // 4 - yoe // 100 + doy - 719468) * 86400
+    end
+    return jour0(u.year, u.month + 1)
   end
 
   -- Plafond du jour (voir en-tête) ; hors jour ouvré : plafond du prochain jour ouvré
@@ -107,6 +161,11 @@ return function(CONF, calendrier, fenetres, format)
     else
       courte = { texte = "repos", remplissage = 0, couleur = "gris" }
     end
+    if s.blocage then
+      courte = { texte = "stop", textePourcent = "stop", remplissage = 1, couleur = "rouge", degre = 2,
+                 conso = s.used - s.debutJour, budget = courte.budget or 0 }
+      longue.remplissage, longue.couleur, longue.degre = 1, "rouge", 2
+    end
     if e.perime then longue.couleur, courte.couleur = "gris", "gris" end
     return { fenetreLongue = longue, fenetreCourte = courte }
   end
@@ -127,6 +186,17 @@ return function(CONF, calendrier, fenetres, format)
     local function seuil(f)
       if not (prefs and prefs.degrade) then return nil end
       return fenetres.prochainSeuil(f)
+    end
+    if s.blocage then
+      L[#L + 1] = { "Dépenses bloquées : " .. s.blocage.texte, "rouge" }
+      L[#L + 1] = { "Ce mois-ci : " .. (s.auMoins and "au moins " or "") .. fr(s.used, 2) .. " $ sur " .. fr(s.limite, 2)
+        .. " $ (dernière valeur connue)" }
+      if c.ouvre and not s.auMoins then
+        L[#L + 1] = { "Depuis ce matin : " .. fr(F.fenetreCourte.conso, 2) .. " $" }
+      end
+      L[#L + 1] = { "Prochaine remise à zéro mensuelle : " .. calendrier.jourHeure(E.finMois(e.t)) }
+      L[#L + 1] = { calendrier.dateReleve(s.ts) .. (e.perime and " (périmé)" or "") }
+      return L
     end
     local suite = ""
     local nom, v = seuil(F.fenetreLongue)
