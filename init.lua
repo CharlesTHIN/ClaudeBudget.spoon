@@ -89,6 +89,8 @@
 ---         une ligne rouge ; dernières valeurs valables gardées au lieu d'un cumul à 0 $ (« -1497% »).
 ---   v2.7.25 dépenses bloquées : jauge et ligne du mois gardent la couleur du budget individuel (distinct de la limite
 ---         de l'organisation).
+---   v2.7.26 prochain seuil en fin de jour ou de mois : « rouge » quand l'orange serait sauté, rien quand il dépasse la
+---         limite.
 ---
 --- Fréquences : relevé toutes les 60 s par compte, décalés de 60 ÷ n s entre comptes (≈ 0,7 s de calcul par
 --- relevé, soit ≈ 1 % d'un cœur par compte) ; redessin toutes les 30 s (repères et couleurs dépendent de l'heure).
@@ -97,7 +99,7 @@ local obj = {}
 obj.__index = obj
 
 obj.name = "ClaudeBudget"
-obj.version = "2.7.25"
+obj.version = "2.7.26"
 obj.author = "Charles Thin"
 obj.homepage = "https://github.com/CharlesTHIN/ClaudeBudget.spoon"
 obj.license = "Usage personnel"
